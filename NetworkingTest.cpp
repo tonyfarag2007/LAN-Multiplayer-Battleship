@@ -83,8 +83,6 @@ public:
     sf::Text turnFeedback{font, ""};
     sf::Text rematchText{font, "Rematch?"};
     sf::Text disconnectedText{font, "Opponent disconnected!"};
-
-    sf::RectangleShape xMarker[2];
     sf::RectangleShape clientButton{{250.f, 100.f}};
     sf::RectangleShape instructionBorder{{450.f, 450.f}};
     sf::RectangleShape shipLoader{{200.f, 560.f}};
@@ -262,8 +260,8 @@ bool isHanging(std::vector<std::vector<std::pair<int, int>>>& locations,
     }
     return false;
 }
-bool stillPlacing(Player& player) {
-    if (player.isReady) return false;
+bool shipsPlaced(Player& player) {
+    if (player.isReady) return false; // locking the ships in place when the player clicks ready
     auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     static bool wasLeftDown = false, wasRightDown = false;
     bool leftDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left),
@@ -373,8 +371,8 @@ void handleOpponentAttack(Player& player, sf::TcpSocket& socket, UI *ui, int row
     std::string attackCoordinate;
     sf::Packet hitFeedback;
     bool hitResult = isHitFound(player, rowHit, colHit);
-    ui->shipSunk.setString("");
     ui->attackFeedback.setPosition({825.f, 400.f});
+    ui->shipSunk.setString("");
     if (hitResult) {
         attackCoordinate = std::string("Opponent Attack: \n Hit! ") +
             static_cast<char>(rowHit + 65) + ":" + std::to_string(colHit);
@@ -439,6 +437,10 @@ std::optional<std::vector<std::pair<int, int>>> handleSunkShip(Player& player) {
    }
     return std::nullopt;
 }
+
+/* reveals the sunk ship to the opponent in the form:
+* message [shipSize] [row 1 col 1] ... [row shipSize col shipSize]
+*/
 void revealSunkShip(sf::TcpSocket &socket, Player &player, sf::Packet sunkShipPacket,
     std::optional<std::vector<std::pair<int, int>>> sunkShip) {
     for (const auto& location : *sunkShip) {
@@ -490,7 +492,7 @@ void buildShipPlacementUI(Player& player, UI *gameUI) {
 
     for (int i = 0; i < gameUI->instructions.size()-1; i++) {
         sf::Text line(font, gameUI->instructions[i]);
-        line.setPosition({70.f, 360.f + i * 60.f});
+        line.setPosition({70.f, 360.f + static_cast<float>(i) * 60.f});
         window.draw(line);
     }
     sf::Text line(font, gameUI->instructions[5]);
@@ -517,6 +519,30 @@ void buildGameplayUI(Player& player, UI *ui) {
         window.draw(player.shipShapes[i]);
     }
     drawMarkers(player.trackingHitMarkLocations); drawMarkers(player.hitMarkLocations);
+}
+
+bool checkRematch(Player& player, UI* ui) {
+    // both players ready case
+    if (player.playAgain && player.opponentPlayAgain) {
+        return true;
+    }
+
+    // player not ready but opponent ready case
+    else if (!player.playAgain && player.opponentPlayAgain) {
+
+        // sets string to notify player
+        ui->rematchAttemptText.setString(player.opponentName + " wants to play again, rematch?");
+        ui->rematchAttemptText.setPosition({660.f, 780.f});
+    }
+
+    // player ready but opponent not ready case
+    else if (player.playAgain && !player.opponentPlayAgain) {
+
+        // sets string to notify player
+        ui->rematchAttemptText.setString("Rematch offer sent, waiting for " + player.opponentName + " ...");
+        ui->rematchAttemptText.setPosition({640.f, 780.f});
+    }
+    return false;
 }
 
 int main() {
@@ -615,8 +641,16 @@ int main() {
                 buildShipPlacementUI(me, &gameUI);
 
                 // ship placement and location storing logic
-                if (stillPlacing(me)) {
+                if (shipsPlaced(me)) {
+                    // store ship locations whenever all ships are inside the board
+
                     me.shipLocations = storeShipLocations(me.ships, 5);
+
+                    /* validation checks to make sure no ships are:
+                     * overlapping (multiple ships occupy the same coordinate)
+                     * hanging (part of a ship is inside the board while another isn't)
+                     */
+
                     if (!isOverlapping(me.shipLocations, me.ships, 5) &&
                         !isHanging(me.shipLocations, me.ships, 5)) {
                         gameUI.readyButton.setFillColor(sf::Color::Blue);
@@ -697,8 +731,10 @@ int main() {
                             if (message == MessageType::ATTACK) {
                                 int rowHit, colHit;
                                 incoming >> rowHit >> colHit;
+
                                 handleOpponentAttack(me, socket, &gameUI, rowHit, colHit);
                                 auto sunkShip = handleSunkShip(me);
+
                                 if (sunkShip.has_value()) {
                                     message = MessageType::SUNK_SHIP;
                                     sf::Packet sunkShipPacket;
@@ -710,9 +746,6 @@ int main() {
                                             me.shipShapes[i].setFillColor(sunkShipColor);
                                         }
                                     }
-
-                                    /* sends the location of the sunk ship to the opponent in this form:
-                                      message [shipSize] [row col] [row col] ... */
 
                                     revealSunkShip(socket, me, sunkShipPacket, sunkShip);
                                 }
@@ -762,8 +795,10 @@ int main() {
                 window.draw(gameUI.rematchText); window.draw(gameUI.rematchAttemptText);
                 drawBoard(INITIAL_BOARD_OFFSET_X, me.board, 10, &gameUI);
 
+                // redraws the ships given initial offset
                     for (int i = 0; i < 5;i++) {
-                        me.shipShapes[i].setPosition({INITIAL_BOARD_OFFSET_X + static_cast<float>(me.ships[i].col) * CELL_LENGTH,
+                        me.shipShapes[i].setPosition({INITIAL_BOARD_OFFSET_X
+                            + static_cast<float>(me.ships[i].col) * CELL_LENGTH,
                             INITIAL_BOARD_OFFSET_Y + static_cast<float>(me.ships[i].row) * CELL_LENGTH});
                         window.draw(me.shipShapes[i]);
                     }
@@ -786,28 +821,18 @@ int main() {
                     if (status == sf::Socket::Status::Done) {
                         ready >> me.opponentPlayAgain;
                     }
+
                 // disconnected case
                     else if (status == sf::Socket::Status::Disconnected) {
                     currentScreen = Screen::DISCONNECTED;
                 }
-                // both players ready case
-                    if (me.playAgain && me.opponentPlayAgain) {
-                        clicked = false;
-                        me.opponentIsReady = false;
-                        resetPlayerData(me, &gameUI, connectionType);
-                        currentScreen = Screen::PLACING_SHIPS;
-                    }
 
-                // player not ready but opponent ready case
-                    else if (!me.playAgain && me.opponentPlayAgain) {
-                    gameUI.rematchAttemptText.setString(me.opponentName + " wants to play again, rematch?");
-                    gameUI.rematchAttemptText.setPosition({660.f, 780.f});
-                }
-
-                // player ready but opponent not ready case
-                    else if (me.playAgain && !me.opponentPlayAgain) {
-                    gameUI.rematchAttemptText.setString("Rematch offer sent, waiting for " + me.opponentName + " ...");
-                    gameUI.rematchAttemptText.setPosition({640.f, 780.f});
+                // rematch handler
+                bool rematchAttempt = checkRematch(me, &gameUI);
+                if (rematchAttempt) {
+                    clicked = false;
+                    resetPlayerData(me, &gameUI, connectionType);
+                    currentScreen = Screen::PLACING_SHIPS;
                 }
             }
             else if (currentScreen == Screen::DISCONNECTED) {
