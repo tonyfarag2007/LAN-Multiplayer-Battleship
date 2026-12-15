@@ -61,6 +61,7 @@ public:
     bool myTurn = false, awaitingResult = false;
     bool isReady = false, opponentIsReady = false;
     bool playAgain = false, opponentPlayAgain = false;
+    bool readyButtonClicked = false;
 };
 class UI {
 public:
@@ -133,8 +134,14 @@ public:
     }
 
 };
+class GameState {
+public:
+    bool showReadyButtonColour = false;
+    bool showReadyButtonHoverColour = false;
 
-Player me; UI gameUI;
+};
+
+Player me; UI gameUI; GameState state;
 
 enum Screen {
     CONNECTING, WAITING_FOR_CLIENT,
@@ -261,7 +268,16 @@ bool isHanging(std::vector<std::vector<std::pair<int, int>>>& locations,
     }
     return false;
 }
-bool shipsPlaced(Player& player) {
+void rotateShip(Player &player, int i) {
+    player.ships[i].isVertical = !player.ships[i].isVertical;
+    if (!player.ships[i].isVertical) {
+        player.shipShapes[i].setSize({player.ships[i].length * CELL_LENGTH, CELL_LENGTH});
+    }
+    else {
+        player.shipShapes[i].setSize({CELL_LENGTH, player.ships[i].length * CELL_LENGTH});
+    }
+}
+bool handleShipPlacement(Player& player) {
     if (player.isReady) return false; // locking the ships in place when the player clicks ready
     auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     static bool wasLeftDown = false, wasRightDown = false;
@@ -272,13 +288,7 @@ bool shipsPlaced(Player& player) {
             if (rightPressedNow) {
                 for (int i = 0; i < 5; i++) {
                     if (player.shipShapes[i].getGlobalBounds().contains(mousePosition)) {
-                        player.ships[i].isVertical = !player.ships[i].isVertical;
-                        if (!player.ships[i].isVertical) {
-                            player.shipShapes[i].setSize({player.ships[i].length * CELL_LENGTH, CELL_LENGTH});
-                        }
-                        else {
-                            player.shipShapes[i].setSize({CELL_LENGTH, player.ships[i].length * CELL_LENGTH});
-                        }
+                        rotateShip(player, i);
                         break;
                     }
                 }
@@ -324,24 +334,11 @@ bool shipsPlaced(Player& player) {
             }
     return true;
 }
+
 bool playersReady(Player& player, UI *ui) {
 
-    // player ready but opponent not ready case
-    if (player.isReady && !player.opponentIsReady) {
-        ui->placeShipsText.setString("Ready! Waiting for " + player.opponentName + " ...");
-        ui->placeShipsText.setPosition({715.f, 800.f});
-        window.draw(ui->placeShipsText);
-    }
-    // player not ready but opponent ready case
-    if (!player.isReady && player.opponentIsReady) {
-        ui->playerIsReadyText.setString(player.opponentName +" is ready!");
-        window.draw(ui->playerIsReadyText);
-    }
-
     // both players ready case
-    if (player.isReady && player.opponentIsReady) {
-        return true;
-    }
+    if (player.isReady && player.opponentIsReady) return true;
     return false;
 }
 
@@ -379,8 +376,8 @@ std::pair<int, int> attack(Player& player) {
 // checks if a hit has been made, then updates the cell color accordingly
 bool isHitFound(Player& player, int rowHit, int colHit) {
     bool isHit = false;
-    for (int i = 0; i < 5; i++) {
-        for (int j = 0; j<player.ships[i].length; j++) {
+    for (int i = 0; i < 5 && !isHit; i++) {
+        for (int j = 0; j<player.ships[i].length && !isHit; j++) {
             if (player.shipLocations[i][j].first == rowHit && player.shipLocations[i][j].second == colHit) {
                 player.board[rowHit][colHit].setFillColor(sf::Color::White);
                 isHit = true;
@@ -447,6 +444,7 @@ void handleHitFeedback(Screen *currentScreen, sf::TcpSocket *socket,
 
     }
     else if (!hitFound) {
+        player.myTurn = false;
         attackCoordinate = std::string("Miss! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
         player.trackingBoard[row][col].setFillColor(customWhite);
@@ -476,9 +474,11 @@ void revealSunkShip(sf::TcpSocket &socket, Player &player, sf::Packet sunkShipPa
     socket.send(sunkShipPacket);
 }
 
-void resetPlayerData(Player& player, UI *ui, char connectionType) {
+void resetData(Player& player, UI *ui, GameState *s, char connectionType) {
     initializePlayerData(player);
 
+    s->showReadyButtonColour = false;
+    s->showReadyButtonHoverColour = false;
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j<10; j++) {
             player.board[i][j].setFillColor(sf::Color::Blue);
@@ -496,8 +496,8 @@ void resetPlayerData(Player& player, UI *ui, char connectionType) {
     }
     connectionType == 's'? player.myTurn = true: player.myTurn = false;
     player.hitCount = 0;
-    player.isReady = false; player.playAgain = false;
-    player.opponentPlayAgain = false; player.opponentIsReady = false;
+    player.isReady = false; player.playAgain = false; player.readyButtonClicked = false;
+    player.opponentPlayAgain = false; player.opponentIsReady = false; player.awaitingResult = false;
     player.shipLocations.clear(); player.trackingHitMarkLocations.clear();
     player.hitMarkLocations.clear(); player.gameOverHitMarkLocations.clear();
     ui->readyButton.setFillColor(customWhite); ui->placeShipsText.setString("Place Ships");
@@ -585,12 +585,101 @@ bool checkRematch(Player& player, UI* ui) {
     return false;
 }
 
+void updatePlacingShipsScreen(Player &player, UI *ui, sf::TcpSocket &socket, Screen &currentScreen) {
+    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+
+                // ship placement and location storing logic
+                if (handleShipPlacement(player)) {
+
+                    // store ship locations whenever all ships are inside the board
+                    player.shipLocations = storeShipLocations(player.ships, 5);
+
+                    /* validation checks to make sure ships are not:
+                     * overlapping (multiple ships occupy the same coordinate)
+                     * hanging (part of a ship is inside the board while another isn't)
+                     */
+
+                    if (!isOverlapping(player.shipLocations, player.ships, 5) &&
+                        !isHanging(player.shipLocations, player.ships, 5)) {
+                        state.showReadyButtonColour = true;
+                        if (ui->readyButton.getGlobalBounds().contains(mousePosition)) {
+                            state.showReadyButtonHoverColour = true;
+                            if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left)) {
+                                if (!player.readyButtonClicked && !player.isReady) {
+                                    player.readyButtonClicked = true;
+                                    player.isReady = true;
+                                    sf::Packet ready;
+                                    ready << player.isReady;
+                                    socket.send(ready);
+                                }
+                            }
+                        }
+                        else {
+                            state.showReadyButtonHoverColour = false;
+                        }
+                    }
+                    else {
+                        state.showReadyButtonHoverColour = false;
+                        state.showReadyButtonColour = false;
+                    }
+                }
+                else {
+                    state.showReadyButtonHoverColour = false;
+                    state.showReadyButtonColour = false;
+                }
+
+                // updatePlacingShipsScreen
+                sf::Packet received;
+                sf::Socket::Status status = socket.receive(received);
+                handleDisconnection(status, currentScreen);
+
+                // confirms opponent is ready
+                if (status == sf::Socket::Status::Done) {
+                    received >> player.opponentIsReady;
+                }
+
+                bool playersAreReady = playersReady(player, ui);
+                if (playersAreReady) {
+                    currentScreen = Screen::GAMEPLAY_LOOP;
+                }
+}
+
+void renderPlacingShipsScreen(Player &player, UI *ui) {
+    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+
+    buildShipPlacementUI(player, ui);
+    drawBoard(INITIAL_BOARD_OFFSET_X, player.board, 10, ui);
+    modifyShipColour(mousePosition, player);
+    drawShips(player, SHIP_OFFSET_NOT_AVAILABLE);
+
+    if (state.showReadyButtonHoverColour || player.readyButtonClicked) {
+        ui->readyButton.setFillColor(sf::Color::Green);
+    }
+    else if (state.showReadyButtonColour) {
+        ui->readyButton.setFillColor(sf::Color::Blue);
+    }
+    else {
+        ui->readyButton.setFillColor(customWhite);
+    }
+        // player ready but opponent not ready case
+        if (player.isReady && !player.opponentIsReady) {
+            ui->placeShipsText.setString("Ready! Waiting for " + player.opponentName + " ...");
+            ui->placeShipsText.setPosition({715.f, 800.f});
+            window.draw(ui->placeShipsText);
+        }
+        // player not ready but opponent ready case
+        if (!player.isReady && player.opponentIsReady) {
+            ui->playerIsReadyText.setString(player.opponentName +" is ready!");
+            window.draw(ui->playerIsReadyText);
+        }
+}
+
 int main() {
     window.setFramerateLimit(60);
     Screen currentScreen = Screen::CONNECTING;
     char connectionType = 0;
     std::string hostIpInput;
-    bool awaitingIpInput = false, clicked = false;
+    bool awaitingIpInput = false;
 
     std::optional<sf::IpAddress> myIp = sf::IpAddress::getLocalAddress();
     gameUI.ip.setString("Hosting on: " + myIp->toString());
@@ -676,61 +765,8 @@ int main() {
                  }
              }
             else if (currentScreen == Screen::PLACING_SHIPS) {
-
-                buildShipPlacementUI(me, &gameUI);
-                drawBoard(INITIAL_BOARD_OFFSET_X, me.board, 10, &gameUI);
-                drawShips(me, SHIP_OFFSET_NOT_AVAILABLE);
-
-                // ship placement and location storing logic
-                if (shipsPlaced(me)) {
-
-                    // store ship locations whenever all ships are inside the board
-                    me.shipLocations = storeShipLocations(me.ships, 5);
-
-                    /* validation checks to make sure no ships are:
-                     * overlapping (multiple ships occupy the same coordinate)
-                     * hanging (part of a ship is inside the board while another isn't)
-                     */
-
-                    if (!isOverlapping(me.shipLocations, me.ships, 5) &&
-                        !isHanging(me.shipLocations, me.ships, 5)) {
-                        gameUI.readyButton.setFillColor(sf::Color::Blue);
-                        if (gameUI.readyButton.getGlobalBounds().contains(mousePosition)) {
-                            gameUI.readyButton.setFillColor(sf::Color::Green);
-                            if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left)) {
-                                if (!clicked && !me.isReady) {
-                                    clicked = true;
-                                    me.isReady = true;
-                                    sf::Packet ready;
-                                    ready << me.isReady;
-                                    socket.send(ready);
-                                }
-                            }
-                        }
-                    }
-                    else if (!clicked){
-                        gameUI.readyButton.setFillColor(customWhite);
-                    }
-                }
-                else if (!clicked){
-                    gameUI.readyButton.setFillColor(customWhite);
-                }
-                sf::Packet received;
-                sf::Socket::Status status = socket.receive(received);
-                handleDisconnection(status, currentScreen);
-
-                // confirms opponent is ready
-                if (status == sf::Socket::Status::Done) {
-                    received >> me.opponentIsReady;
-                }
-
-                bool playersAreReady = playersReady(me, &gameUI);
-                if (playersAreReady) {
-                    currentScreen = Screen::GAMEPLAY_LOOP;
-                }
-
-                // ship color decided on mouse position, custom colors used
-                modifyShipColour(mousePosition, me);
+                updatePlacingShipsScreen(me, &gameUI, socket, currentScreen);
+                renderPlacingShipsScreen(me, &gameUI);
             }
 
             // main gameplay loop
@@ -846,8 +882,7 @@ int main() {
                 // rematch handler
                 bool rematchAttempt = checkRematch(me, &gameUI);
                 if (rematchAttempt) {
-                    clicked = false;
-                    resetPlayerData(me, &gameUI, connectionType);
+                    resetData(me, &gameUI, &state, connectionType);
                     currentScreen = Screen::PLACING_SHIPS;
                 }
             }
