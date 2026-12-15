@@ -136,8 +136,13 @@ public:
 };
 class GameState {
 public:
+
+    // PLACING_SHIPS related
     bool showReadyButtonColour = false;
     bool showReadyButtonHoverColour = false;
+
+    // GAME_OVER related
+    bool showPlayAgainButtonColour = false;
 
 };
 
@@ -479,6 +484,8 @@ void resetData(Player& player, UI *ui, GameState *s, char connectionType) {
 
     s->showReadyButtonColour = false;
     s->showReadyButtonHoverColour = false;
+    s->showPlayAgainButtonColour = false;
+
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j<10; j++) {
             player.board[i][j].setFillColor(sf::Color::Blue);
@@ -488,7 +495,7 @@ void resetData(Player& player, UI *ui, GameState *s, char connectionType) {
     }
     for (int i = 0; i < 5; i++) {
         player.shipShapes[i].setSize({CELL_LENGTH, player.ships[i].length * CELL_LENGTH});
-        player.shipShapes[i].setFillColor(sf::Color(0, 255, 0, 150));
+        player.shipShapes[i].setFillColor(shipGreen);
         player.ships[i].cellsHit = 0;
         player.ships[i].sunkReported = false; player.ships[i].isPlaced = false;
         player.ships[i].isDragged = false; player.ships[i].isVertical = true;
@@ -632,6 +639,7 @@ void updatePlacingShipsScreen(Player &player, UI *ui, sf::TcpSocket &socket, Scr
                 sf::Packet received;
                 sf::Socket::Status status = socket.receive(received);
                 handleDisconnection(status, currentScreen);
+                if (currentScreen == Screen::DISCONNECTED) return;
 
                 // confirms opponent is ready
                 if (status == sf::Socket::Status::Done) {
@@ -672,6 +680,52 @@ void renderPlacingShipsScreen(Player &player, UI *ui) {
             ui->playerIsReadyText.setString(player.opponentName +" is ready!");
             window.draw(ui->playerIsReadyText);
         }
+}
+void updateGameOverScreen(Player &player, UI *ui, GameState *s, sf::TcpSocket &socket,
+    Screen &currentScreen, char &connectionType) {
+    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+    if (ui->playAgainButton.getGlobalBounds().contains(mousePosition)) {
+        s->showPlayAgainButtonColour = true;
+        if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !player.playAgain) {
+            sf::Packet playAgainPacket;
+            player.playAgain = true;
+            playAgainPacket << player.playAgain;
+            socket.send(playAgainPacket);
+        }
+    }
+    else if (!ui->playAgainButton.getGlobalBounds().contains(mousePosition)
+        && !player.playAgain) s->showPlayAgainButtonColour = false;
+    sf::Packet ready;
+    sf::Socket::Status status = socket.receive(ready);
+    if (status == sf::Socket::Status::Done) {
+        ready >> player.opponentPlayAgain;
+    }
+
+    // disconnected case
+    handleDisconnection(status, currentScreen);
+    if (currentScreen == Screen::DISCONNECTED) return;
+
+    // rematch handler
+    bool rematchAttempt = checkRematch(player, ui);
+    if (rematchAttempt) {
+        resetData(player, ui, s, connectionType);
+        currentScreen = Screen::PLACING_SHIPS;
+    }
+}
+void renderGameOverScreen(Player &player, UI *ui, GameState *s) {
+
+    if (s->showPlayAgainButtonColour) {
+        ui->playAgainButton.setFillColor(sf::Color::Magenta);
+    }
+    else if (!s->showPlayAgainButtonColour) {
+        ui->playAgainButton.setFillColor(sf::Color::Red);
+    }
+
+    window.draw(ui->gameOverText); window.draw(ui->playAgainButton);
+    window.draw(ui->rematchText); window.draw(ui->rematchAttemptText);
+    drawBoard(INITIAL_BOARD_OFFSET_X, player.board, 10, ui);
+    drawShips(player, 0.f);
+    drawMarkers(player.gameOverHitMarkLocations);
 }
 
 int main() {
@@ -849,42 +903,11 @@ int main() {
                 }
             }
             else if (currentScreen == Screen::GAME_OVER) {
-
-                window.draw(gameUI.gameOverText); window.draw(gameUI.playAgainButton);
-                window.draw(gameUI.rematchText); window.draw(gameUI.rematchAttemptText);
-                drawBoard(INITIAL_BOARD_OFFSET_X, me.board, 10, &gameUI);
-
-                // redraws the ships given initial offset
-                    drawShips(me, 0.f);
-                    drawMarkers(me.gameOverHitMarkLocations);
-                    if (gameUI.playAgainButton.getGlobalBounds().contains(mousePosition)) {
-                        gameUI.playAgainButton.setFillColor(sf::Color::Magenta);
-                        if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !me.playAgain) {
-                            sf::Packet playAgainPacket;
-                            me.playAgain = true;
-                            playAgainPacket << me.playAgain;
-                            socket.send(playAgainPacket);
-                        }
-                    }
-                    else if (!gameUI.playAgainButton.getGlobalBounds().contains(mousePosition)
-                        && !me.playAgain) {
-                        gameUI.playAgainButton.setFillColor(sf::Color::Red);
-                    }
-                    sf::Packet ready;
-                sf::Socket::Status status = socket.receive(ready);
-                    if (status == sf::Socket::Status::Done) {
-                        ready >> me.opponentPlayAgain;
-                    }
-
-                // disconnected case
-                handleDisconnection(status, currentScreen);
-
-                // rematch handler
-                bool rematchAttempt = checkRematch(me, &gameUI);
-                if (rematchAttempt) {
-                    resetData(me, &gameUI, &state, connectionType);
-                    currentScreen = Screen::PLACING_SHIPS;
+                updateGameOverScreen(me, &gameUI, &state, socket, currentScreen, connectionType);
+                if (currentScreen == Screen::GAME_OVER) {
+                    renderGameOverScreen(me, &gameUI, &state);
                 }
+
             }
             else if (currentScreen == Screen::DISCONNECTED) {
                 window.draw(gameUI.disconnectedText);
