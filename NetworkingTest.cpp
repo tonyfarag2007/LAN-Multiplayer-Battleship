@@ -11,6 +11,7 @@
 #define INITIAL_BOARD_OFFSET_Y 150.f
 #define BATTLESHIP_BOARD_OFFSET 160.f
 #define BATTLESHIP_TRACKING_BOARD_OFFSET 1160.f
+#define SHIP_OFFSET_NOT_AVAILABLE (-1.0f)
 
 sf::RenderWindow window(sf::VideoMode({1920, 1080}),
     "Battleship", sf::Style::Titlebar | sf::Style::Close);
@@ -57,7 +58,7 @@ public:
 
     std::string myName, opponentName;
     int hitCount = 0;
-    bool myTurn = false;
+    bool myTurn = false, awaitingResult = false;
     bool isReady = false, opponentIsReady = false;
     bool playAgain = false, opponentPlayAgain = false;
 };
@@ -424,6 +425,7 @@ void handleHitFeedback(Screen *currentScreen, sf::TcpSocket *socket,
     Player& player, UI *ui, bool hitFound, int row, int col){
     std::string attackCoordinate;
     player.cellAttacked[row][col] = true;
+    player.awaitingResult = false;
     ui->attackFeedback.setPosition({880.f, 400.f});
     ui->shipSunk.setString("");
 
@@ -433,7 +435,6 @@ void handleHitFeedback(Screen *currentScreen, sf::TcpSocket *socket,
         player.hitCount++;
         player.trackingBoard[row][col].setFillColor(sf::Color::Red);
         storeMarker(player, row, col, true);
-        player.myTurn = true;
 
         // win detector
         if (playerWins(player)) {
@@ -524,7 +525,19 @@ void buildShipPlacementUI(Player& player, UI *ui) {
     sf::Text line(font, ui->instructions[5]);
     line.setPosition({170.f, 630.f});
     window.draw(line);
+}
+
+void drawShips(Player &player, float shipOffset) {
+    if (shipOffset == SHIP_OFFSET_NOT_AVAILABLE) {
+        for (int i = 0; i < 5; i++) {
+            window.draw(player.shipShapes[i]);
+        }
+        return;
+    }
     for (int i = 0; i < 5; i++) {
+        player.shipShapes[i].setPosition({(INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) *
+            CELL_LENGTH) - shipOffset,
+            INITIAL_BOARD_OFFSET_Y + static_cast<float>(player.ships[i].row) * CELL_LENGTH});
         window.draw(player.shipShapes[i]);
     }
 }
@@ -545,12 +558,6 @@ void buildGameplayUI(Player& player, UI *ui) {
     window.draw(ui->attackFeedback);
     window.draw(ui->turnFeedback);
     window.draw(ui->shipSunk);
-    for (int i = 0; i < 5; i++) {
-        player.shipShapes[i].setPosition({(INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) *
-            CELL_LENGTH) - 440.f,
-            INITIAL_BOARD_OFFSET_Y + static_cast<float>(player.ships[i].row) * CELL_LENGTH});
-        window.draw(player.shipShapes[i]);
-    }
     drawMarkers(player.trackingHitMarkLocations); drawMarkers(player.hitMarkLocations);
 }
 
@@ -670,8 +677,9 @@ int main() {
              }
             else if (currentScreen == Screen::PLACING_SHIPS) {
 
-                drawBoard(INITIAL_BOARD_OFFSET_X, me.board, 10, &gameUI);
                 buildShipPlacementUI(me, &gameUI);
+                drawBoard(INITIAL_BOARD_OFFSET_X, me.board, 10, &gameUI);
+                drawShips(me, SHIP_OFFSET_NOT_AVAILABLE);
 
                 // ship placement and location storing logic
                 if (shipsPlaced(me)) {
@@ -730,6 +738,7 @@ int main() {
 
                 drawBoard(BATTLESHIP_BOARD_OFFSET, me.board, 10, &gameUI);
                 drawBoard(BATTLESHIP_TRACKING_BOARD_OFFSET, me.trackingBoard, 10, &gameUI);
+                drawShips(me, 440.f);
                 buildGameplayUI(me, &gameUI);
 
                     sf::Packet incoming;
@@ -789,11 +798,13 @@ int main() {
                         gameUI.turnFeedback.setPosition({880.f, 350.f});
                         gameUI.turnFeedback.setString("Your turn");
                         std::pair<int, int> hitPair = attack(me);
-                        if (hitPair.first != -1 && hitPair.second != -1) {
-                            sf::Packet rowAndColHit;
-                            rowAndColHit << MessageType::ATTACK << hitPair.first << hitPair.second;
-                            socket.send(rowAndColHit);
-                            me.myTurn = false;
+                        if (!me.awaitingResult) {
+                            if (hitPair.first != -1 && hitPair.second != -1) {
+                                sf::Packet rowAndColHit;
+                                rowAndColHit << MessageType::ATTACK << hitPair.first << hitPair.second;
+                                socket.send(rowAndColHit);
+                                me.awaitingResult = true;
+                            }
                         }
                     }
                     else {
@@ -808,12 +819,7 @@ int main() {
                 drawBoard(INITIAL_BOARD_OFFSET_X, me.board, 10, &gameUI);
 
                 // redraws the ships given initial offset
-                    for (int i = 0; i < 5;i++) {
-                        me.shipShapes[i].setPosition({INITIAL_BOARD_OFFSET_X
-                            + static_cast<float>(me.ships[i].col) * CELL_LENGTH,
-                            INITIAL_BOARD_OFFSET_Y + static_cast<float>(me.ships[i].row) * CELL_LENGTH});
-                        window.draw(me.shipShapes[i]);
-                    }
+                    drawShips(me, 0.f);
                     drawMarkers(me.gameOverHitMarkLocations);
                     if (gameUI.playAgainButton.getGlobalBounds().contains(mousePosition)) {
                         gameUI.playAgainButton.setFillColor(sf::Color::Magenta);
