@@ -3,7 +3,7 @@ project(Battleship_GUI)
 
 set(CMAKE_CXX_STANDARD 17)
 
-add_executable(Battleship_GUI main.cpp
+add_executable(Battleship_GUI
         Network.cpp
         Network.h
 )

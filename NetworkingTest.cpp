@@ -142,7 +142,7 @@ public:
     bool showReadyButtonHoverColour = false;
 
     // GAME_OVER related
-    bool showPlayAgainButtonColour = false;
+    bool showRematchButtonColour = false;
 
 };
 
@@ -484,7 +484,7 @@ void resetData(Player& player, UI *ui, GameState *s, char connectionType) {
 
     s->showReadyButtonColour = false;
     s->showReadyButtonHoverColour = false;
-    s->showPlayAgainButtonColour = false;
+    s->showRematchButtonColour = false;
 
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j<10; j++) {
@@ -685,7 +685,7 @@ void updateGameOverScreen(Player &player, UI *ui, GameState *s, sf::TcpSocket &s
     Screen &currentScreen, char &connectionType) {
     auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     if (ui->playAgainButton.getGlobalBounds().contains(mousePosition)) {
-        s->showPlayAgainButtonColour = true;
+        s->showRematchButtonColour = true;
         if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !player.playAgain) {
             sf::Packet playAgainPacket;
             player.playAgain = true;
@@ -694,7 +694,7 @@ void updateGameOverScreen(Player &player, UI *ui, GameState *s, sf::TcpSocket &s
         }
     }
     else if (!ui->playAgainButton.getGlobalBounds().contains(mousePosition)
-        && !player.playAgain) s->showPlayAgainButtonColour = false;
+        && !player.playAgain) s->showRematchButtonColour = false;
     sf::Packet ready;
     sf::Socket::Status status = socket.receive(ready);
     if (status == sf::Socket::Status::Done) {
@@ -702,6 +702,7 @@ void updateGameOverScreen(Player &player, UI *ui, GameState *s, sf::TcpSocket &s
     }
 
     // disconnected case
+
     handleDisconnection(status, currentScreen);
     if (currentScreen == Screen::DISCONNECTED) return;
 
@@ -714,10 +715,10 @@ void updateGameOverScreen(Player &player, UI *ui, GameState *s, sf::TcpSocket &s
 }
 void renderGameOverScreen(Player &player, UI *ui, GameState *s) {
 
-    if (s->showPlayAgainButtonColour) {
+    if (s->showRematchButtonColour) {
         ui->playAgainButton.setFillColor(sf::Color::Magenta);
     }
-    else if (!s->showPlayAgainButtonColour) {
+    else if (!s->showRematchButtonColour) {
         ui->playAgainButton.setFillColor(sf::Color::Red);
     }
 
