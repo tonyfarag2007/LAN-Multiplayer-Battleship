@@ -88,14 +88,14 @@ cmake -B build
 cmake --build build
 ```
 
-This produces one executable, `Battleship_GUI`. It links SFML statically along with the MinGW runtime (`-static -static-libgcc -static-libstdc++`), so the resulting `.exe` has no external DLL dependencies. Those link flags are MinGW-specific.
+This produces one executable, `NetworkingTest`. It links SFML statically along with the MinGW runtime (`-static -static-libgcc -static-libstdc++`), so the resulting `.exe` has no external DLL dependencies. Those link flags are MinGW-specific.
 
 **Font file:** the game loads `AsapSharp.ttf` from a relative path. CMake copies it into the build directory with `configure_file()`, so it works right after building. If you move or share the `.exe` on its own, copy `AsapSharp.ttf` next to it or the game will fail to start.
 
 ## Running (LAN multiplayer)
 
-1. One player launches `Battleship_GUI` and chooses **Server**. The app shows its local IP ("Hosting on: `<ip>`").
-2. The other player launches `Battleship_GUI`, chooses **Client**, types the host's IP and presses Enter.
+1. One player launches `NetworkingTest` and chooses **Server**. The app shows its local IP ("Hosting on: `<ip>`").
+2. The other player launches `NetworkingTest`, chooses **Client**, types the host's IP and presses Enter.
 3. Both players place their ships and press **Ready**.
 4. Take turns firing at the tracking board until one side wins.
 5. On the game-over screen, either player can click the rematch button. When both have, a new round starts on the same connection.
