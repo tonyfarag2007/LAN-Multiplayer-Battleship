@@ -729,6 +729,57 @@ void renderGameOverScreen(Player &player, UI *ui, GameState *s) {
     drawMarkers(player.gameOverHitMarkLocations);
 }
 
+void updateWaitingScreen(Screen &s, sf::TcpSocket &socket, sf::TcpListener &listener) {
+    sf::Socket::Status status = tryAccept(listener, socket);
+    if (status == sf::Socket::Status::Done) {
+        s = Screen::PLACING_SHIPS;
+    }
+}
+void renderWaitingScreen(UI *ui) {
+    window.draw(ui->waitingText);
+    window.draw(ui->ip);
+}
+
+void updateConnectingScreen(Player &player, UI *ui, sf::TcpListener &listener,
+    char &connectionType, Screen &s, bool &awaitingIpInput) {
+    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+    static bool wasClicked = false;
+    bool isClickedNow = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
+    bool clickedThisFrame = isClickedNow && !wasClicked;
+    if (awaitingIpInput) return;
+    if (clickedThisFrame && ui->serverButton.getGlobalBounds().contains(mousePosition)) {
+        connectionType = 's'; player.myName = "Player 1"; player.opponentName = "Player 2"; player.myTurn = true;
+        startHosting(listener);
+        s = Screen::WAITING_FOR_CLIENT;
+    }
+    else if (clickedThisFrame && ui->clientButton.getGlobalBounds().contains(mousePosition)) {
+        connectionType = 'c'; player.myName = "Player 2"; player.opponentName = "Player 1"; player.myTurn = false;
+        awaitingIpInput = true;
+    }
+    wasClicked = isClickedNow;
+}
+
+void renderConnectingScreen(UI *ui, bool &awaitingIpInput, std::string hostIpInput) {
+    // render
+    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+    if (!awaitingIpInput) {
+        window.draw(ui->connectingPrompt);
+        ui->serverButton.setFillColor(ui->serverButton.getGlobalBounds().contains(mousePosition) ?
+            sf::Color::Green : sf::Color::Blue);
+        ui->clientButton.setFillColor(ui->clientButton.getGlobalBounds().contains(mousePosition) ?
+            sf::Color::Green : sf::Color::Blue);
+        window.draw(ui->serverButton); window.draw(ui->serverButtonText);
+        window.draw(ui->clientButton); window.draw(ui->clientButtonText);
+    }
+
+    else if (awaitingIpInput) {
+        ui->ipInputText.setString(hostIpInput);
+        window.draw(ui->ipPrompt);
+        window.draw(ui->ipInputText);
+        window.draw(ui->connectionErrorText);
+    }
+}
+
 int main() {
     window.setFramerateLimit(60);
     Screen currentScreen = Screen::CONNECTING;
@@ -780,44 +831,12 @@ int main() {
             auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
             window.clear();
             if (currentScreen == Screen::CONNECTING) {
-                if (!awaitingIpInput) {
-                    window.draw(gameUI.connectingPrompt);
-                    gameUI.serverButton.setFillColor(gameUI.serverButton.getGlobalBounds().contains(mousePosition) ?
-                        sf::Color::Green : sf::Color::Blue);
-                    gameUI.clientButton.setFillColor(gameUI.clientButton.getGlobalBounds().contains(mousePosition) ?
-                        sf::Color::Green : sf::Color::Blue);
-                    window.draw(gameUI.serverButton); window.draw(gameUI.serverButtonText);
-                    window.draw(gameUI.clientButton); window.draw(gameUI.clientButtonText);
-
-                    static bool wasClicked = false;
-                    bool isClickedNow = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
-                    bool clickedThisFrame = isClickedNow && !wasClicked;
-
-                    if (clickedThisFrame && gameUI.serverButton.getGlobalBounds().contains(mousePosition)) {
-                        connectionType = 's'; me.myName = "Player 1"; me.opponentName = "Player 2"; me.myTurn = true;
-                        startHosting(listener);
-                        currentScreen = Screen::WAITING_FOR_CLIENT;
-                    }
-                    else if (clickedThisFrame && gameUI.clientButton.getGlobalBounds().contains(mousePosition)) {
-                        connectionType = 'c'; me.myName = "Player 2"; me.opponentName = "Player 1"; me.myTurn = false;
-                        awaitingIpInput = true;
-                    }
-                    wasClicked = isClickedNow;
-                }
-                else {
-                    gameUI.ipInputText.setString(hostIpInput);
-                    window.draw(gameUI.ipPrompt);
-                    window.draw(gameUI.ipInputText);
-                    window.draw(gameUI.connectionErrorText);
-                }
+                updateConnectingScreen(me, &gameUI, listener, connectionType, currentScreen, awaitingIpInput);
+                renderConnectingScreen(&gameUI, awaitingIpInput, hostIpInput);
             }
             else if (currentScreen == Screen::WAITING_FOR_CLIENT) {
-                 window.draw(gameUI.waitingText);
-                 window.draw(gameUI.ip);
-                 sf::Socket::Status status = tryAccept(listener, socket);
-                 if (status == sf::Socket::Status::Done) {
-                     currentScreen = Screen::PLACING_SHIPS;
-                 }
+                updateWaitingScreen(currentScreen, socket, listener);
+                renderWaitingScreen(&gameUI);
              }
             else if (currentScreen == Screen::PLACING_SHIPS) {
                 updatePlacingShipsScreen(me, &gameUI, socket, currentScreen);
