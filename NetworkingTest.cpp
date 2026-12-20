@@ -780,6 +780,40 @@ void renderConnectingScreen(UI *ui, bool &awaitingIpInput, std::string hostIpInp
     }
 }
 
+void handleKeyBoardInput(const std::optional <sf::Event> &event,
+    UI *ui, Screen &currentScreen, sf::TcpSocket &socket, bool &awaitingIpInput,
+    std::string &hostIpInput) {
+
+        if (const auto* textEvent = event->getIf<sf::Event::TextEntered>()) {
+            if (textEvent->unicode == 8) {
+                if (!hostIpInput.empty())
+                    hostIpInput.pop_back();
+            }
+            else if (textEvent->unicode == 13) {
+                auto ip = sf::IpAddress::resolve(hostIpInput);
+                if (!ip.has_value()) {
+                    ui->connectionErrorText.setPosition({710.f, 470.f});
+                    ui->connectionErrorText.setString("Invalid IP address, try again.");
+                    hostIpInput.clear();
+                } else {
+                    awaitingIpInput = false;
+                    ui->connectionErrorText.setString("");
+                    if (connectToHost(socket, ip.value()) == sf::Socket::Status::Done) {
+                        currentScreen = Screen::PLACING_SHIPS;
+                    } else {
+                        ui->connectionErrorText.setPosition({610.f, 470.f});
+                        ui->connectionErrorText.setString("Connection failed, check the IP and try again.");
+                        hostIpInput.clear();
+                        awaitingIpInput = true;
+                    }
+                }
+            }
+            else if ((textEvent->unicode >= '0' && textEvent->unicode <= '9') || textEvent->unicode == '.') {
+                hostIpInput += static_cast<char>(textEvent->unicode);
+            }
+        }
+}
+
 int main() {
     window.setFramerateLimit(60);
     Screen currentScreen = Screen::CONNECTING;
@@ -796,39 +830,11 @@ int main() {
             while (const std::optional event = window.pollEvent()) {
                 if (event->is<sf::Event::Closed>())
                     window.close();
-                if (awaitingIpInput) {
-                    if (const auto* textEvent = event->getIf<sf::Event::TextEntered>()) {
-                        if (textEvent->unicode == 8) {
-                            if (!hostIpInput.empty())
-                                hostIpInput.pop_back();
-                        }
-                        else if (textEvent->unicode == 13) {
-                            auto ip = sf::IpAddress::resolve(hostIpInput);
-                            if (!ip.has_value()) {
-                                gameUI.connectionErrorText.setPosition({710.f, 470.f});
-                                gameUI.connectionErrorText.setString("Invalid IP address, try again.");
-                                hostIpInput.clear();
-                            } else {
-                                awaitingIpInput = false;
-                                gameUI.connectionErrorText.setString("");
-                                if (connectToHost(socket, ip.value()) == sf::Socket::Status::Done) {
-                                    currentScreen = Screen::PLACING_SHIPS;
-                                } else {
-                                    gameUI.connectionErrorText.setPosition({610.f, 470.f});
-                                    gameUI.connectionErrorText.setString("Connection failed, check the IP and try again.");
-                                    hostIpInput.clear();
-                                    awaitingIpInput = true;
-                                }
-                            }
-                        }
-                        else if ((textEvent->unicode >= '0' && textEvent->unicode <= '9') || textEvent->unicode == '.') {
-                            hostIpInput += static_cast<char>(textEvent->unicode);
-                        }
-                    }
-                }
+                if (awaitingIpInput)
+                    handleKeyBoardInput(event, &gameUI, currentScreen,
+                        socket, awaitingIpInput, hostIpInput);
             }
 
-            auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
             window.clear();
             if (currentScreen == Screen::CONNECTING) {
                 updateConnectingScreen(me, &gameUI, listener, connectionType, currentScreen, awaitingIpInput);
