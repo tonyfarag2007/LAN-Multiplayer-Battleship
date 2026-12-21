@@ -25,6 +25,9 @@ public:
     bool isVertical, isDragged = false, isPlaced = false, sunkReported = false;
     sf::Vector2f dragOffset;
 };
+enum CellState {
+    EMPTY, MISS, HIT, SUNK
+};
 class HitMark {
 public:
     sf::RectangleShape xShape[2];
@@ -48,7 +51,7 @@ public:
         {1, 0, 0, 0, true}
     };
     sf::RectangleShape board[10][10], trackingBoard[10][10], shipShapes[5];
-    bool cellAttacked[10][10] = {false}; // tracks all attacked cells (not just hits)
+    CellState cellState[10][10] = {EMPTY};
 
     std::vector<std::vector<std::pair<int, int>>> shipLocations;
 
@@ -180,23 +183,27 @@ void drawBoard(float boardOffset, sf::RectangleShape board[][10], const int rows
             // print coordinates only in the first iteration
             if (i == 0) {
                 ui->coordinatesRow.setString(coordinateRow);
-                ui->coordinatesRow.setPosition({boardOffset - 40.f + i * CELL_LENGTH, 165.f + j * CELL_LENGTH});
+                ui->coordinatesRow.setPosition({boardOffset - 40.f + static_cast<float>(i) *
+                    CELL_LENGTH, 165.f + static_cast<float>(j) * CELL_LENGTH});
                 ui->coordinatesCol.setString(coordinateCol);
-                ui->coordinatesCol.setPosition({boardOffset + 20.f + j * CELL_LENGTH, 105.f + i * CELL_LENGTH});
+                ui->coordinatesCol.setPosition({boardOffset + 20.f + static_cast<float>(j) *
+                    CELL_LENGTH, 105.f +
+                    static_cast<float>(i) * CELL_LENGTH});
                 window.draw(ui->coordinatesCol); window.draw(ui->coordinatesRow);
                 coordinateCol += 1; coordinateRow += 1;
             }
-            board[i][j].setPosition({boardOffset + j * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y + i * CELL_LENGTH});
+            board[i][j].setPosition({boardOffset + static_cast<float>(j) * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y +
+                static_cast<float>(i) * CELL_LENGTH});
             window.draw(board[i][j]);
         }
     }
     for (int i = 0; i <= 10; i++) {
-        ui->verGridLine.setPosition({boardOffset + i * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y});
-        ui->horGridLine.setPosition({boardOffset, INITIAL_BOARD_OFFSET_Y + i * CELL_LENGTH});
+        ui->verGridLine.setPosition({boardOffset + static_cast<float>(i) * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y});
+        ui->horGridLine.setPosition({boardOffset, INITIAL_BOARD_OFFSET_Y + static_cast<float>(i) * CELL_LENGTH});
         window.draw(ui->horGridLine); window.draw(ui->verGridLine);
     }
 }
-void storeMarker(Player &player, int row, int col, bool isTrackingBoard) {
+void storeMarker(Player &player, const int row, const int col, const bool isTrackingBoard) {
     HitMark xTrackingBoard, xGameOverBoard;
     if (isTrackingBoard) {
         xTrackingBoard.xShape[0].setPosition(player.trackingBoard[row][col].getPosition());
@@ -221,7 +228,7 @@ void drawMarkers(std::vector<HitMark>& markerLocations) {
     }
 void initializePlayerData(Player& player) {
     for (int i = 0; i < 5; i++) {
-        player.shipShapes[i].setSize({CELL_LENGTH, player.ships[i].length * CELL_LENGTH});
+        player.shipShapes[i].setSize({CELL_LENGTH, static_cast<float>(player.ships[i].length) * CELL_LENGTH});
     }
     player.shipShapes[0].setPosition({1620.f, 180.f}); player.shipShapes[1].setPosition({1720.f, 180.f});
     player.shipShapes[2].setPosition({1720.f, 440.f}); player.shipShapes[3].setPosition({1620.f, 500.f});
@@ -230,21 +237,24 @@ void initializePlayerData(Player& player) {
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j < 10; j++) {
             player.board[i][j].setSize({CELL_LENGTH, CELL_LENGTH});
-            player.board[i][j].setPosition({INITIAL_BOARD_OFFSET_X + j * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y + i * CELL_LENGTH});
+            player.board[i][j].setPosition({INITIAL_BOARD_OFFSET_X + static_cast<float>(j) *
+                CELL_LENGTH, INITIAL_BOARD_OFFSET_Y + static_cast<float>(i) * CELL_LENGTH});
             player.board[i][j].setFillColor(sf::Color::Blue);
             player.board[i][j].setOutlineColor(sf::Color::Black);
             player.board[i][j].setOutlineThickness(0.f);
 
             player.trackingBoard[i][j].setSize({CELL_LENGTH, CELL_LENGTH});
-            player.trackingBoard[i][j].setPosition({1120.f + j * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y + i * CELL_LENGTH});
+            player.trackingBoard[i][j].setPosition({1120.f + static_cast<float>(j) * CELL_LENGTH,
+                INITIAL_BOARD_OFFSET_Y + static_cast<float>(i) * CELL_LENGTH});
             player.trackingBoard[i][j].setFillColor(sf::Color::Blue);
             player.trackingBoard[i][j].setOutlineColor(sf::Color::Black);
             player.trackingBoard[i][j].setOutlineThickness(0.f);
         }
     }
 }
-bool isOverlapping(std::vector<std::vector<std::pair<int, int>>>& locations,
-    Ship ships[], int size) {
+
+bool isOverlapping(const std::vector<std::vector<std::pair<int, int>>>& locations,
+    Ship ships[], const int size) {
     for (int g = 0; g < size; g++) {
         int shipIndex = g;
         for (int h = 0; h < size; h++){
@@ -260,8 +270,8 @@ bool isOverlapping(std::vector<std::vector<std::pair<int, int>>>& locations,
     }
     return false;
 }
-bool isHanging(std::vector<std::vector<std::pair<int, int>>>& locations,
-    Ship ships[], int size) {
+bool isHanging(const std::vector<std::vector<std::pair<int, int>>>& locations,
+    Ship ships[], const int size) {
     for (int i = 0; i < size; i++) {
         for (int j = 0; j < ships[i].length; j++) {
             if (locations[i][j].first > 9 || locations[i][j].first < 0
@@ -272,13 +282,13 @@ bool isHanging(std::vector<std::vector<std::pair<int, int>>>& locations,
     }
     return false;
 }
-void rotateShip(Player &player, int i) {
+void rotateShip(Player &player, const int i) {
     player.ships[i].isVertical = !player.ships[i].isVertical;
     if (!player.ships[i].isVertical) {
-        player.shipShapes[i].setSize({player.ships[i].length * CELL_LENGTH, CELL_LENGTH});
+        player.shipShapes[i].setSize({static_cast<float>(player.ships[i].length) * CELL_LENGTH, CELL_LENGTH});
     }
     else {
-        player.shipShapes[i].setSize({CELL_LENGTH, player.ships[i].length * CELL_LENGTH});
+        player.shipShapes[i].setSize({CELL_LENGTH, static_cast<float>(player.ships[i].length) * CELL_LENGTH});
     }
 }
 bool handleShipPlacement(Player& player) {
@@ -308,9 +318,8 @@ bool handleShipPlacement(Player& player) {
                 }
             }
             for (int i = 0; i < 5; i++) {
-                if (player.ships[i].isDragged) {
+                if (player.ships[i].isDragged)
                     player.shipShapes[i].setPosition(mousePosition - player.ships[i].dragOffset);
-                }
             }
             if (releasedNow) {
                 for (int i = 0; i < 5; i++) {
@@ -339,7 +348,7 @@ bool handleShipPlacement(Player& player) {
     return true;
 }
 
-bool playersReady(Player& player) {
+bool playersReady(const Player& player) {
 
     // both players ready case
     if (player.isReady && player.opponentIsReady)
@@ -347,7 +356,7 @@ bool playersReady(Player& player) {
     return false;
 }
 
-void handleDisconnection(sf::Socket::Status status, Screen& screen) {
+void handleDisconnection(const sf::Socket::Status status, Screen& screen) {
         if (status == sf::Socket::Status::Disconnected)
             screen = Screen::DISCONNECTED;
 }
@@ -360,7 +369,7 @@ std::pair<int, int> attack(Player& player) {
                 for (int i = 0; i<10; i++) {
                     for (int j = 0; j<10; j++) {
                             if (player.trackingBoard[i][j].getGlobalBounds().contains(mousePosition)
-                                && !player.cellAttacked[i][j]) {
+                                && player.cellState[i][j] == EMPTY) {
                                 player.trackingBoard[i][j].setFillColor(sf::Color::Yellow);
                                 if(leftPressedNow) {
                                     rowHit = i;
@@ -378,7 +387,7 @@ std::pair<int, int> attack(Player& player) {
 }
 
 // checks if a hit has been made, then updates the cell color accordingly
-bool isHitFound(Player& player, int rowHit, int colHit) {
+bool isHitFound(Player& player, const int rowHit, const int colHit) {
     bool isHit = false;
     for (int i = 0; i < 5 && !isHit; i++) {
         for (int j = 0; j<player.ships[i].length && !isHit; j++) {
@@ -395,7 +404,9 @@ bool isHitFound(Player& player, int rowHit, int colHit) {
     return isHit;
 }
 
-void handleOpponentAttack(Player& player, sf::TcpSocket& socket, UI *ui, int rowHit, int colHit) {
+void handleOpponentAttack(Player& player, sf::TcpSocket& socket, UI *ui,
+    const int rowHit, const int colHit) {
+
     std::string attackCoordinate;
     sf::Packet hitFeedback;
     const bool hitResult = isHitFound(player, rowHit, colHit);
@@ -425,12 +436,12 @@ bool playerWins(const Player& player) {
 void handleHitFeedback(Screen *currentScreen, sf::TcpSocket *socket,
     Player& player, UI *ui, const bool hitFound, const int row, const int col){
     std::string attackCoordinate;
-    player.cellAttacked[row][col] = true;
     player.awaitingResult = false;
     ui->attackFeedback.setPosition({880.f, 400.f});
     ui->shipSunk.setString("");
 
     if (hitFound) {
+        player.cellState[row][col] = HIT;
         attackCoordinate = std::string("Hit! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
         player.hitCount++;
@@ -448,6 +459,7 @@ void handleHitFeedback(Screen *currentScreen, sf::TcpSocket *socket,
 
     }
     else if (!hitFound) {
+        player.cellState[row][col] = MISS;
         player.myTurn = false;
         attackCoordinate = std::string("Miss! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
@@ -471,7 +483,7 @@ std::optional<std::vector<std::pair<int, int>>> handleSunkShip(Player& player) {
 * message [shipSize] [row 1 col 1] ... [row shipSize col shipSize]
 */
 void revealSunkShip(sf::TcpSocket &socket, Player &player, sf::Packet sunkShipPacket,
-    std::optional<std::vector<std::pair<int, int>>> sunkShip) {
+    const std::optional<std::vector<std::pair<int, int>>> &sunkShip) {
     for (const auto& location : *sunkShip) {
         sunkShipPacket << location.first << location.second;
     }
@@ -489,11 +501,11 @@ void resetData(Player& player, UI *ui, GameState &s, char connectionType) {
         for (int j = 0; j<10; j++) {
             player.board[i][j].setFillColor(sf::Color::Blue);
             player.trackingBoard[i][j].setFillColor(sf::Color::Blue);
-            player.cellAttacked[i][j] = false;
+            player.cellState[i][j] = {EMPTY};
         }
     }
     for (int i = 0; i < 5; i++) {
-        player.shipShapes[i].setSize({CELL_LENGTH, player.ships[i].length * CELL_LENGTH});
+        player.shipShapes[i].setSize({CELL_LENGTH, static_cast<float>(player.ships[i].length) * CELL_LENGTH});
         player.shipShapes[i].setFillColor(shipGreen);
         player.ships[i].cellsHit = 0;
         player.ships[i].sunkReported = false; player.ships[i].isPlaced = false;
@@ -513,7 +525,7 @@ void resetData(Player& player, UI *ui, GameState &s, char connectionType) {
     ui->shipSunk.setPosition({900.f, 300.f});
 }
 
-void buildShipPlacementUI(Player& player, UI *ui) {
+void buildShipPlacementUI(const Player& player, UI *ui) {
     ui->playerLabel.setString(player.myName);
     window.draw(ui->playerLabel);
     window.draw(ui->placeShipsText);
@@ -535,8 +547,8 @@ void buildShipPlacementUI(Player& player, UI *ui) {
 
 void drawShips(Player &player, const float shipOffset) {
     if (shipOffset == SHIP_OFFSET_NOT_AVAILABLE) {
-        for (int i = 0; i < 5; i++) {
-            window.draw(player.shipShapes[i]);
+        for (const sf::RectangleShape& s : player.shipShapes) {
+            window.draw(s);
         }
         return;
     }
@@ -567,7 +579,7 @@ void buildGameplayUI(Player& player, UI *ui) {
     drawMarkers(player.trackingHitMarkLocations); drawMarkers(player.hitMarkLocations);
 }
 
-bool checkRematch(Player& player, UI* ui) {
+bool checkRematch(const Player& player, UI* ui) {
     // both players ready case
     if (player.playAgain && player.opponentPlayAgain) {
         return true;
@@ -591,8 +603,8 @@ bool checkRematch(Player& player, UI* ui) {
     return false;
 }
 
-void updatePlacingShipsScreen(Player &player, UI *ui, sf::TcpSocket &socket, Screen &currentScreen, GameState &state) {
-    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+void updatePlacingShipsScreen(Player &player, const UI *ui, sf::TcpSocket &socket, Screen &currentScreen, GameState &state) {
+    const auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
 
                 // ship placement and location storing logic
                 if (handleShipPlacement(player)) {
@@ -636,7 +648,7 @@ void updatePlacingShipsScreen(Player &player, UI *ui, sf::TcpSocket &socket, Scr
 
                 // updatePlacingShipsScreen
                 sf::Packet received;
-                sf::Socket::Status status = socket.receive(received);
+                const sf::Socket::Status status = socket.receive(received);
                 handleDisconnection(status, currentScreen);
                 if (currentScreen == Screen::DISCONNECTED)
                     return;
@@ -701,13 +713,12 @@ void updateGameOverScreen(Player &player, UI *ui, GameState &s, sf::TcpSocket &s
     if (currentScreen == Screen::DISCONNECTED) return;
 
     // rematch handler
-    bool rematchAttempt = checkRematch(player, ui);
-    if (rematchAttempt) {
+    if (bool rematchAttempt = checkRematch(player, ui)) {
         resetData(player, ui, s, connectionType);
         currentScreen = Screen::PLACING_SHIPS;
     }
 }
-void renderGameOverScreen(Player &player, UI *ui, GameState &s) {
+void renderGameOverScreen(Player &player, UI *ui, const GameState &s) {
 
     if (s.showRematchButtonColour)
         ui->playAgainButton.setFillColor(sf::Color::Magenta);
@@ -723,14 +734,15 @@ void renderGameOverScreen(Player &player, UI *ui, GameState &s) {
 
 void updateWaitingScreen(Screen &s, sf::TcpSocket &socket, sf::TcpListener &listener) {
     sf::Socket::Status status = tryAccept(listener, socket);
-    if (status == sf::Socket::Status::Done) s = Screen::PLACING_SHIPS;
+    if (status == sf::Socket::Status::Done)
+        s = Screen::PLACING_SHIPS;
 }
-void renderWaitingScreen(UI *ui) {
+void renderWaitingScreen(const UI *ui) {
     window.draw(ui->waitingText);
     window.draw(ui->ip);
 }
 
-void updateConnectingScreen(Player &player, UI *ui, sf::TcpListener &listener,
+void updateConnectingScreen(Player &player, const UI *ui, sf::TcpListener &listener,
     char &connectionType, Screen &s, bool &awaitingIpInput) {
     auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     static bool wasClicked = false;
@@ -749,9 +761,9 @@ void updateConnectingScreen(Player &player, UI *ui, sf::TcpListener &listener,
     wasClicked = isClickedNow;
 }
 
-void renderConnectingScreen(UI *ui, bool &awaitingIpInput, std::string hostIpInput) {
+void renderConnectingScreen(UI *ui, const bool &awaitingIpInput, const std::string &hostIpInput) {
     // render
-    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+    const auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     if (!awaitingIpInput) {
         window.draw(ui->connectingPrompt);
         ui->serverButton.setFillColor(ui->serverButton.getGlobalBounds().contains(mousePosition) ?
@@ -806,76 +818,77 @@ void handleKeyboardInput(const std::optional <sf::Event> &event,
 
 void updateGameplayLoopScreen(Player &player, UI *ui, sf::TcpSocket &socket, Screen &currentScreen) {
     sf::Packet incoming;
-                    const sf::Socket::Status status = socket.receive(incoming);
-                    handleDisconnection(status, currentScreen);
+    const sf::Socket::Status status = socket.receive(incoming);
+    handleDisconnection(status, currentScreen);
 
-                    if (status == sf::Socket::Status::Done) {
-                            int message;
-                            incoming >> message;
-                            if (message == MessageType::ATTACK) {
-                                int rowHit, colHit;
-                                incoming >> rowHit >> colHit;
+    if (status == sf::Socket::Status::Done) {
+        int message;
+        incoming >> message;
+        if (message == MessageType::ATTACK) {
+            int rowHit, colHit;
+            incoming >> rowHit >> colHit;
 
-                                handleOpponentAttack(player, socket, ui, rowHit, colHit);
-                                const auto sunkShip = handleSunkShip(player);
+            handleOpponentAttack(player, socket, ui, rowHit, colHit);
+            const auto sunkShip = handleSunkShip(player);
 
-                                if (sunkShip.has_value()) {
-                                    message = MessageType::SUNK_SHIP;
-                                    sf::Packet sunkShipPacket;
-                                    ui->shipSunk.setString( player.opponentName + " sunk your \n ship!");
-                                    ui->shipSunk.setPosition({820.f, 250.f});
-                                    sunkShipPacket << message << static_cast<int>(sunkShip->size());
-                                    for (int i = 0; i < 5; i++) {
-                                        if (player.ships[i].length == player.ships[i].cellsHit) {
-                                            player.shipShapes[i].setFillColor(sunkShipColor);
-                                        }
-                                    }
-
-                                    revealSunkShip(socket, player, sunkShipPacket, sunkShip);
-                                }
-                            }
-                            else if (message == MessageType::HIT_RESULT) {
-                                bool isHit;
-                                int rowHit, colHit;
-                                incoming >> isHit >> rowHit >> colHit;
-                                handleHitFeedback(&currentScreen, &socket, player, ui, isHit, rowHit, colHit);
-                            }
-                            else if (message == MessageType::SUNK_SHIP) {
-                            int count, row, col;
-                            incoming >> count;
-                            ui->shipSunk.setString("Ship sunk!");
-                            ui->shipSunk.setPosition({880.f, 300.f});
-
-                            // marking the sunk ship on the player's tracking board with sunkShipColor
-                            for (int i = 0; i < count; i++) {
-                                incoming >> row >> col;
-                                player.trackingBoard[row][col].setFillColor(sunkShipColor);
-                            }
-                        }
-                            // if the game is over
-                            else if (message == MessageType::GAME_END) {
-                                ui->gameOverText.setString("Game Over! " + player.opponentName + " won!");
-                                currentScreen = Screen::GAME_OVER;
-                            }
-                        }
-                    if (currentScreen != Screen::GAMEPLAY_LOOP) return;
-                    if (player.myTurn) {
-                        ui->turnFeedback.setPosition({880.f, 350.f});
-                        ui->turnFeedback.setString("Your turn");
-                        std::pair<int, int> hitPair = attack(player);
-                        if (!player.awaitingResult) {
-                            if (hitPair.first != -1 && hitPair.second != -1) {
-                                sf::Packet rowAndColHit;
-                                rowAndColHit << MessageType::ATTACK << hitPair.first << hitPair.second;
-                                socket.send(rowAndColHit);
-                                player.awaitingResult = true;
-                            }
-                        }
+            if (sunkShip.has_value()) {
+                message = MessageType::SUNK_SHIP;
+                sf::Packet sunkShipPacket;
+                ui->shipSunk.setString( player.opponentName + " sunk your \n ship!");
+                ui->shipSunk.setPosition({820.f, 250.f});
+                sunkShipPacket << message << static_cast<int>(sunkShip->size());
+                for (int i = 0; i < 5; i++) {
+                    if (player.ships[i].length == player.ships[i].cellsHit) {
+                        player.shipShapes[i].setFillColor(sunkShipColor);
                     }
-                    else {
-                    ui->turnFeedback.setString(player.opponentName + "'s Turn");
-                    ui->turnFeedback.setPosition({850.f, 350.f});
                 }
+                revealSunkShip(socket, player, sunkShipPacket, sunkShip);
+            }
+        }
+        else if (message == MessageType::HIT_RESULT) {
+            bool isHit;
+            int rowHit, colHit;
+            incoming >> isHit >> rowHit >> colHit;
+            handleHitFeedback(&currentScreen, &socket, player, ui, isHit, rowHit, colHit);
+        }
+        else if (message == MessageType::SUNK_SHIP) {
+            int count, row, col;
+            incoming >> count;
+            ui->shipSunk.setString("Ship sunk!");
+            ui->shipSunk.setPosition({880.f, 300.f});
+
+            // marking the sunk ship on the player's tracking board with sunkShipColor
+            for (int i = 0; i < count; i++) {
+                incoming >> row >> col;
+                player.trackingBoard[row][col].setFillColor(sunkShipColor);
+                player.cellState[row][col] = SUNK;
+            }
+        }
+        // if the game is over
+        else if (message == MessageType::GAME_END) {
+            ui->gameOverText.setString("Game Over! " + player.opponentName + " won!");
+            currentScreen = Screen::GAME_OVER;
+        }
+    }
+    if (currentScreen != Screen::GAMEPLAY_LOOP)
+        return;
+    if (player.myTurn) {
+        ui->turnFeedback.setPosition({880.f, 350.f});
+        ui->turnFeedback.setString("Your turn");
+        std::pair<int, int> hitPair = attack(player);
+        if (!player.awaitingResult) {
+            if (hitPair.first != -1 && hitPair.second != -1) {
+                sf::Packet rowAndColHit;
+                rowAndColHit << MessageType::ATTACK << hitPair.first << hitPair.second;
+                socket.send(rowAndColHit);
+                player.awaitingResult = true;
+            }
+        }
+    }
+    else {
+        ui->turnFeedback.setString(player.opponentName + "'s Turn");
+        ui->turnFeedback.setPosition({850.f, 350.f});
+    }
 }
 
 void renderGameplayLoopScreen(Player &player, UI *ui) {
@@ -893,8 +906,7 @@ int main() {
     bool awaitingIpInput = false;
     Player me; UI gameUI; GameState state;
 
-    std::optional<sf::IpAddress> myIp = sf::IpAddress::getLocalAddress();
-    if (myIp.has_value())
+    if (std::optional<sf::IpAddress> myIp = sf::IpAddress::getLocalAddress(); myIp.has_value())
         gameUI.ip.setString("Hosting on: " + myIp->toString());
 
     initializePlayerData(me);
