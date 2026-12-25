@@ -326,7 +326,7 @@ void initializePlayerData(Player& player) {
 bool isOverlapping(const std::vector<std::vector<std::pair<int, int>>>& locations,
     Ship ships[], const int size) {
     for (int g = 0; g < size; g++) {
-        int shipIndex = g;
+        const int shipIndex = g;
         for (int h = 0; h < size; h++){
             if (h == shipIndex) continue;
             for (int i = 0; i < ships[g].length; i++) {
@@ -371,20 +371,20 @@ bool handleShipPlacement(Player& player) {
             const bool leftPressedNow = leftDown && !wasLeftDown, rightPressedNow = rightDown && !wasRightDown;
             const bool releasedNow = !leftDown && wasLeftDown;
             if (rightPressedNow) {
-                for (auto & ship : player.ships) {
-                    if (ship.shipModel.getGlobalBounds().contains(mousePosition)) {
-                        ship.isVertical = !ship.isVertical;
-                        rotateShip(ship);
+                for (Ship &s : player.ships) {
+                    if (s.shipModel.getGlobalBounds().contains(mousePosition)) {
+                        s.isVertical = !s.isVertical;
+                        rotateShip(s);
                         break;
                     }
                 }
             }
             if (leftPressedNow) {
-                for (int i = 0; i < 5; i++) {
-                    if (player.ships[i].shipModel.getGlobalBounds().contains(mousePosition)) {
-                        player.ships[i].isDragged = true;
-                        player.ships[i].dragOffset = mousePosition - player.ships[i].shipModel.getPosition();
-                        player.ships[i].isPlaced = false;
+                for (Ship &s : player.ships) {
+                    if (s.shipModel.getGlobalBounds().contains(mousePosition)) {
+                        s.isDragged = true;
+                        s.dragOffset = mousePosition - s.shipModel.getPosition();
+                        s.isPlaced = false;
                         break;
                     }
                 }
@@ -394,20 +394,20 @@ bool handleShipPlacement(Player& player) {
                     s.shipModel.setPosition(mousePosition - s.dragOffset);
             }
             if (releasedNow) {
-                for (int i = 0; i < 5; i++) {
-                    if (player.ships[i].isDragged) {
-                        const sf::Vector2f pos = player.ships[i].shipModel.getPosition();
+                for (Ship &s : player.ships) {
+                    if (s.isDragged) {
+                        const sf::Vector2f pos = s.shipModel.getPosition();
                         const bool insideBoard = (pos.x >= INITIAL_BOARD_OFFSET_X && pos.x <= 2 * BOARD_LENGTH
                             && pos.y >= INITIAL_BOARD_OFFSET_Y && pos.y <= INITIAL_BOARD_OFFSET_Y + BOARD_LENGTH);
                         if (insideBoard) {
-                            player.ships[i].col = static_cast<int>((pos.x - INITIAL_BOARD_OFFSET_X) / CELL_LENGTH);
-                            player.ships[i].row = static_cast<int>((pos.y - INITIAL_BOARD_OFFSET_Y) / CELL_LENGTH);
-                            player.ships[i].shipModel.setPosition({INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) * CELL_LENGTH,
-                                INITIAL_BOARD_OFFSET_Y + static_cast<float>(player.ships[i].row) * CELL_LENGTH});
-                            player.ships[i].isPlaced = true;
+                            s.col = static_cast<int>((pos.x - INITIAL_BOARD_OFFSET_X) / CELL_LENGTH);
+                            s.row = static_cast<int>((pos.y - INITIAL_BOARD_OFFSET_Y) / CELL_LENGTH);
+                            s.shipModel.setPosition({INITIAL_BOARD_OFFSET_X + static_cast<float>(s.col) * CELL_LENGTH,
+                                INITIAL_BOARD_OFFSET_Y + static_cast<float>(s.row) * CELL_LENGTH});
+                            s.isPlaced = true;
                         }
                     }
-                    player.ships[i].isDragged = false;
+                    s.isDragged = false;
                 }
             }
     wasLeftDown = leftDown;
@@ -532,7 +532,7 @@ void handleHitFeedback(Player& player, UI &ui, const bool hitFound,
         UI::Assets::shipSunkSound.stop();
         UI::Assets::attackHitSound.play();
         player.cellState[row][col] = HIT;
-        player.trackingBoard[row][col].setFillColor(sf::Color::Transparent);;
+        player.trackingBoard[row][col].setFillColor(sf::Color::Transparent);
         attackCoordinate = std::string("Hit! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
         player.hitCount++;
@@ -605,11 +605,11 @@ void resetData(Player& player, UI &ui, GameState &s, const char connectionType) 
             player.cellState[i][j] = {EMPTY};
         }
     }
-    for (int i = 0; i < 5; i++) {
-        player.ships[i].cellsHit = 0;
-        player.ships[i].sunkReported = false; player.ships[i].isPlaced = false;
-        player.ships[i].isDragged = false;
-        player.ships[i].row = 0, player.ships[i].col = 0;
+    for (Ship &s : player.ships) {
+        s.cellsHit = 0;
+        s.sunkReported = false; s.isPlaced = false;
+        s.isDragged = false;
+        s.row = 0, s.col = 0;
     }
     connectionType == 's'? player.myTurn = true: player.myTurn = false;
     player.hitCount = 0; player.gameEnding = false;
@@ -645,23 +645,25 @@ void buildShipPlacementUI(const Player& player, UI &ui) {
 }
 
 void drawShips(Player &player, const float shipOffset) {
+
+    // SHIP_OFFSET_NOT_AVAILABLE means we are in PLACING_SHIPS screen
     if (shipOffset == SHIP_OFFSET_NOT_AVAILABLE) {
         for (Ship &s : player.ships) {
             window.draw(s.shipModel);
         }
         return;
     }
-    for (int i = 0; i < 5; i++) {
-        player.ships[i].shipModel.setPosition({(INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) *
+    for (Ship &s : player.ships) {
+        s.shipModel.setPosition({(INITIAL_BOARD_OFFSET_X + static_cast<float>(s.col) *
             CELL_LENGTH) - shipOffset,
-            INITIAL_BOARD_OFFSET_Y + static_cast<float>(player.ships[i].row) * CELL_LENGTH});
-        window.draw(player.ships[i].shipModel);
+            INITIAL_BOARD_OFFSET_Y + static_cast<float>(s.row) * CELL_LENGTH});
+        window.draw(s.shipModel);
     }
 }
 
 void modifyShipColour(const sf::Vector2f &mousePosition, Player &player) {
-    for (int i = 0; i < 5; i++) {
-        player.ships[i].shipModel.setColor(player.ships[i].shipModel.getGlobalBounds()
+    for (Ship &s : player.ships) {
+        s.shipModel.setColor(s.shipModel.getGlobalBounds()
             .contains(mousePosition) ?
             sf::Color(UI::Colors::shipGreen) :
             sf::Color(sf::Color::White));
@@ -944,9 +946,8 @@ void updateGameplayLoopScreen(Player &player, UI &ui, sf::TcpSocket &socket, Scr
                 return;
 
             handleOpponentAttack(player, socket, ui, rowHit, colHit);
-            const auto sunkShip = handleSunkShip(player);
 
-            if (sunkShip.has_value()) {
+            if (const auto sunkShip = handleSunkShip(player); sunkShip.has_value()) {
                 UI::Assets::attackHitSound.stop();
                 UI::Assets::shipSunkSound.play();
                 message = MessageType::SUNK_SHIP;
