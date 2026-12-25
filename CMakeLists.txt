@@ -23,6 +23,11 @@ configure_file(
         COPYONLY
 )
 configure_file(
+        ${CMAKE_SOURCE_DIR}/water.png
+        ${CMAKE_BINARY_DIR}/water.png
+        COPYONLY
+)
+configure_file(
         ${CMAKE_SOURCE_DIR}/size1.png
         ${CMAKE_BINARY_DIR}/size1.png
         COPYONLY

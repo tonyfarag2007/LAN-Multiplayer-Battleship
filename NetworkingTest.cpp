@@ -16,15 +16,21 @@
 #define SHIP_OFFSET_NOT_AVAILABLE (-1.0f)
 #define DEFAULT_INT_DEFINITION 10
 
+#define SIZE1_INITIAL_POSITION {1620.f, 640.f}
+#define SIZE2_INITIAL_POSITION {1620.f, 500.f}
+#define SIZE3_INITIAL_POSITION {1720.f, 440.f}
+#define SIZE4_INITIAL_POSITION {1720.f, 180.f}
+#define SIZE5_INITIAL_POSITION {1620.f, 180.f}
+
+#define SIZE1_SCALING_FACTOR {1.7f, 1.33333f}
+#define SIZE2_SCALING_FACTOR {2.9f, 1.2f}
+#define SIZE3_SCALING_FACTOR {1.7f, 1.26761f}
+#define SIZE4_SCALING_FACTOR {2.55f, 1.875f}
+#define SIZE5_SCALING_FACTOR {1.05263f, 1.5873f}
+
 sf::RenderWindow window(sf::VideoMode({1920, 1080}),
     "Battleship", sf::Style::Titlebar | sf::Style::Close);
 
-class Ship {
-public:
-    int length, row, col, cellsHit;
-    bool isVertical, isDragged = false, isPlaced = false, sunkReported = false;
-    sf::Vector2f dragOffset;
-};
 class UI {
 public:
 
@@ -34,11 +40,20 @@ public:
         // game font
         static inline sf::Font font{"AsapSharp.ttf"};
 
+        // textures and sprites
+        static inline sf::Texture waterTexture{"water.png"};
         static inline sf::Texture shipTexture1{"size1.png"};
         static inline sf::Texture shipTexture2{"size2.png"};
         static inline sf::Texture shipTexture3{"size3.png"};
         static inline sf::Texture shipTexture4{"size4.png"};
         static inline sf::Texture shipTexture5{"size5.png"};
+
+        static inline sf::Sprite water{waterTexture};
+        static inline sf::Sprite spriteSize1{shipTexture1};
+        static inline sf::Sprite spriteSize2{shipTexture2};
+        static inline sf::Sprite spriteSize3{shipTexture3};
+        static inline sf::Sprite spriteSize4{shipTexture4};
+        static inline sf::Sprite spriteSize5{shipTexture5};
 
         // audio files
         static inline sf::SoundBuffer buttonClick{"button_click.ogg"};
@@ -59,10 +74,10 @@ public:
         sf::RectangleShape xShape[2];
         HitMark() {
             xShape[0].setSize({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 5.f});
-            xShape[0].setFillColor(sf::Color::Magenta);
+            xShape[0].setFillColor(sf::Color::Red);
             xShape[0].setRotation(sf::degrees(45));
             xShape[1].setSize({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 5.f});
-            xShape[1].setFillColor(sf::Color::Magenta);
+            xShape[1].setFillColor(sf::Color::Red);
             xShape[1].setOrigin({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 0.f});
             xShape[1].setRotation(sf::degrees(315));
         }
@@ -146,6 +161,14 @@ public:
     }
 
 };
+class Ship {
+public:
+    int length, row, col, cellsHit;
+    bool sunkReported;
+    sf::Sprite shipModel;
+    bool isVertical, isDragged = false, isPlaced = false;
+    sf::Vector2f dragOffset;
+};
 class GameState {
 public:
 
@@ -175,20 +198,16 @@ enum CellState {
 class Player {
 public:
     Ship ships[5] = {
-        {5, 0, 0, 0, true},
-        {4, 0, 0, 0, true},
-        {3, 0, 0, 0, true},
-        {2, 0, 0, 0, true},
-        {1, 0, 0, 0, true}
+        {5, 0, 0, 0, false, UI::Assets::spriteSize5, true},
+        {4, 0, 0, 0, false, UI::Assets::spriteSize4,  true},
+        {3, 0, 0, 0, false, UI::Assets::spriteSize3, true},
+        {2, 0, 0, 0, false, UI::Assets::spriteSize2, true},
+        {1, 0, 0, 0, false, UI::Assets::spriteSize1, true}
     };
-    sf::RectangleShape board[10][10], trackingBoard[10][10], shipShapes[5];
-    sf::Sprite newShips[5] {
-        sf::Sprite{UI::Assets::shipTexture5},
-        sf::Sprite{UI::Assets::shipTexture4},
-        sf::Sprite{UI::Assets::shipTexture3},
-        sf::Sprite{UI::Assets::shipTexture2},
-        sf::Sprite{UI::Assets::shipTexture1}
-    };
+    std::vector<Ship> sunkShips;
+    sf::RectangleShape board[10][10], trackingBoard[10][10];
+    sf::RectangleShape waterBox{{BOARD_LENGTH, BOARD_LENGTH}};
+    std::vector<sf::Sprite> revealedShips;
     CellState cellState[10][10] = {EMPTY};
 
     std::vector<std::vector<std::pair<int, int>>> shipLocations;
@@ -223,8 +242,9 @@ std::vector<std::vector<std::pair<int, int>>> storeShipLocations(Ship ships[], c
     }
     return shipLocations;
     }
-void drawBoard(float boardOffset, sf::RectangleShape board[][10], const int rows, UI &ui) {
+void drawBoard(Player &player, float boardOffset, sf::RectangleShape board[][10], const int rows, UI &ui) {
     char coordinateRow = 'A', coordinateCol = '0';
+    player.waterBox.setPosition({boardOffset, INITIAL_BOARD_OFFSET_Y});
     for (int i = 0; i < rows; i++) {
         for (int j = 0; j < 10; j++) {
 
@@ -245,6 +265,7 @@ void drawBoard(float boardOffset, sf::RectangleShape board[][10], const int rows
             window.draw(board[i][j]);
         }
     }
+    window.draw(player.waterBox);
     for (int i = 0; i <= 10; i++) {
         ui.verGridLine.setPosition({boardOffset + static_cast<float>(i) * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y});
         ui.horGridLine.setPosition({boardOffset, INITIAL_BOARD_OFFSET_Y + static_cast<float>(i) * CELL_LENGTH});
@@ -275,25 +296,20 @@ void drawMarkers(const std::vector<UI::HitMark>& markerLocations) {
         }
     }
 void initializePlayerData(Player& player) {
-    for (int i = 0; i < 5; i++) {
-        player.shipShapes[i].setSize({CELL_LENGTH, static_cast<float>(player.ships[i].length) * CELL_LENGTH});
-    }
-    player.shipShapes[0].setPosition({1620.f, 180.f}); player.shipShapes[1].setPosition({1720.f, 180.f});
-    player.shipShapes[2].setPosition({1720.f, 440.f}); player.shipShapes[3].setPosition({1620.f, 500.f});
-    player.shipShapes[4].setPosition({1620.f, 640.f});
+    player.ships[0].shipModel.setScale(SIZE5_SCALING_FACTOR);
+    player.ships[1].shipModel.setScale(SIZE4_SCALING_FACTOR);
+    player.ships[2].shipModel.setScale(SIZE3_SCALING_FACTOR);
+    player.ships[3].shipModel.setScale(SIZE2_SCALING_FACTOR);
+    player.ships[4].shipModel.setScale(SIZE1_SCALING_FACTOR);
 
-    player.newShips[4].setScale({1.7f, 1.33333f});
-    player.newShips[3].setScale({2.9f, 1.2f});
-    player.newShips[2].setScale({1.7f, 1.26761f});
-    player.newShips[1].setScale({2.55f, 1.875f});
-    player.newShips[0].setScale({1.05263f, 1.5873f});
 
-    player.newShips[0].setPosition({1620.f, 180.f});
-    player.newShips[1].setPosition({1720.f, 180.f});
-    player.newShips[2].setPosition({1720.f, 440.f});
-    player.newShips[3].setPosition({1620.f, 500.f});
-    player.newShips[4].setPosition({1620.f, 640.f});
+    player.ships[0].shipModel.setPosition(SIZE5_INITIAL_POSITION);
+    player.ships[1].shipModel.setPosition(SIZE4_INITIAL_POSITION);
+    player.ships[2].shipModel.setPosition(SIZE3_INITIAL_POSITION);
+    player.ships[3].shipModel.setPosition(SIZE2_INITIAL_POSITION);
+    player.ships[4].shipModel.setPosition(SIZE1_INITIAL_POSITION);
 
+    player.waterBox.setTexture(&UI::Assets::waterTexture);
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j < 10; j++) {
             player.board[i][j].setSize({CELL_LENGTH, CELL_LENGTH});
@@ -342,38 +358,38 @@ bool isHanging(const std::vector<std::vector<std::pair<int, int>>>& locations,
     }
     return false;
 }
-void rotateShip(Player &player, const int i) {
-    player.ships[i].isVertical = !player.ships[i].isVertical;
-    if (!player.ships[i].isVertical) {
-        player.newShips[i].setOrigin({player.newShips[i].getLocalBounds().size.x, 0.f});   // origin changes here
-        player.newShips[i].setRotation(sf::degrees(-90.f));
+void rotateShip(Ship &ship) {
+    if (!ship.isVertical) {
+        ship.shipModel.setOrigin({ship.shipModel.getLocalBounds().size.x, 0.f});   // origin changes here
+        ship.shipModel.setRotation(sf::degrees(-90.f));
     }
     else {
-        player.newShips[i].setOrigin({0.f, 0.f});
-        player.newShips[i].setRotation(sf::degrees(0.f));
+        ship.shipModel.setOrigin({0.f, 0.f});
+        ship.shipModel.setRotation(sf::degrees(0.f));
     }
 }
 bool handleShipPlacement(Player& player) {
     if (player.isReady) return false; // locking the ships in place when the player clicks ready
-    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+    const auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     static bool wasLeftDown = false, wasRightDown = false;
-    bool leftDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left),
+    const bool leftDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left),
     rightDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Right);
-            bool leftPressedNow = leftDown && !wasLeftDown, rightPressedNow = rightDown && !wasRightDown;
-            bool releasedNow = !leftDown && wasLeftDown;
+            const bool leftPressedNow = leftDown && !wasLeftDown, rightPressedNow = rightDown && !wasRightDown;
+            const bool releasedNow = !leftDown && wasLeftDown;
             if (rightPressedNow) {
                 for (int i = 0; i < 5; i++) {
-                    if (player.newShips[i].getGlobalBounds().contains(mousePosition)) {
-                        rotateShip(player, i);
+                    if (player.ships[i].shipModel.getGlobalBounds().contains(mousePosition)) {
+                        player.ships[i].isVertical = !player.ships[i].isVertical;
+                        rotateShip(player.ships[i]);
                         break;
                     }
                 }
             }
             if (leftPressedNow) {
                 for (int i = 0; i < 5; i++) {
-                    if (player.newShips[i].getGlobalBounds().contains(mousePosition)) {
+                    if (player.ships[i].shipModel.getGlobalBounds().contains(mousePosition)) {
                         player.ships[i].isDragged = true;
-                        player.ships[i].dragOffset = mousePosition - player.newShips[i].getPosition();
+                        player.ships[i].dragOffset = mousePosition - player.ships[i].shipModel.getPosition();
                         player.ships[i].isPlaced = false;
                         break;
                     }
@@ -381,18 +397,18 @@ bool handleShipPlacement(Player& player) {
             }
             for (int i = 0; i < 5; i++) {
                 if (player.ships[i].isDragged)
-                    player.newShips[i].setPosition(mousePosition - player.ships[i].dragOffset);
+                    player.ships[i].shipModel.setPosition(mousePosition - player.ships[i].dragOffset);
             }
             if (releasedNow) {
                 for (int i = 0; i < 5; i++) {
                     if (player.ships[i].isDragged) {
-                        const sf::Vector2f pos = player.newShips[i].getPosition();
+                        const sf::Vector2f pos = player.ships[i].shipModel.getPosition();
                         const bool insideBoard = (pos.x >= INITIAL_BOARD_OFFSET_X && pos.x <= 2 * BOARD_LENGTH
                             && pos.y >= INITIAL_BOARD_OFFSET_Y && pos.y <= INITIAL_BOARD_OFFSET_Y + BOARD_LENGTH);
                         if (insideBoard) {
                             player.ships[i].col = static_cast<int>((pos.x - INITIAL_BOARD_OFFSET_X) / CELL_LENGTH);
                             player.ships[i].row = static_cast<int>((pos.y - INITIAL_BOARD_OFFSET_Y) / CELL_LENGTH);
-                            player.newShips[i].setPosition({INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) * CELL_LENGTH,
+                            player.ships[i].shipModel.setPosition({INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) * CELL_LENGTH,
                                 INITIAL_BOARD_OFFSET_Y + static_cast<float>(player.ships[i].row) * CELL_LENGTH});
                             player.ships[i].isPlaced = true;
                         }
@@ -435,6 +451,7 @@ std::pair<int, int> attack(Player& player) {
                                 && player.cellState[i][j] == EMPTY) {
                                 player.trackingBoard[i][j].setFillColor(sf::Color::Yellow);
                                 if(leftPressedNow) {
+                                    player.trackingBoard[i][j].setFillColor(sf::Color::Blue);
                                     rowHit = i;
                                     colHit = j;
                                 }
@@ -525,7 +542,6 @@ void handleHitFeedback(Player& player, UI &ui, const bool hitFound,
         attackCoordinate = std::string("Hit! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
         player.hitCount++;
-        player.trackingBoard[row][col].setFillColor(sf::Color::Red);
         storeMarker(player, row, col, true);
 
         // win detector
@@ -562,7 +578,7 @@ std::optional<std::vector<std::pair<int, int>>> handleSunkShip(Player& player) {
 }
 
 /* reveals the sunk ship to the opponent in the form:
-* message [shipSize] [row 1 col 1] ... [row shipSize col shipSize]
+* message [shipSize] [orientation] [row 1 col 1] ... [row shipSize col shipSize]
 */
 void revealSunkShip(sf::TcpSocket &socket, Player &player, sf::Packet sunkShipPacket,
     const std::optional<std::vector<std::pair<int, int>>> &sunkShip) {
@@ -580,8 +596,8 @@ void resetData(Player& player, UI &ui, GameState &s, const char connectionType) 
     s.showRematchButtonColour = false;
 
     // reset to zero colour modification
-    for (sf::Sprite &s : player.newShips)
-        s.setColor(sf::Color::White);
+    for (Ship &s : player.ships)
+        s.shipModel.setColor(sf::Color::White);
 
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j<10; j++) {
@@ -600,7 +616,7 @@ void resetData(Player& player, UI &ui, GameState &s, const char connectionType) 
     player.hitCount = 0; player.gameEnding = false;
     player.isReady = false; player.playAgain = false; player.readyButtonClicked = false;
     player.opponentPlayAgain = false; player.opponentIsReady = false; player.awaitingResult = false;
-    player.shipLocations.clear(); player.trackingHitMarkLocations.clear();
+    player.shipLocations.clear(); player.trackingHitMarkLocations.clear(); player.sunkShips.clear();
     player.hitMarkLocations.clear(); player.gameOverHitMarkLocations.clear();
     ui.readyButton.setFillColor(UI::Colors::customWhite); ui.placeShipsText.setString("Place Ships");
     ui.attackFeedback.setString(""); ui.turnFeedback.setString("");
@@ -631,25 +647,25 @@ void buildShipPlacementUI(const Player& player, UI &ui) {
 
 void drawShips(Player &player, const float shipOffset) {
     if (shipOffset == SHIP_OFFSET_NOT_AVAILABLE) {
-        for (const sf::Sprite& s : player.newShips) {
-            window.draw(s);
+        for (Ship &s : player.ships) {
+            window.draw(s.shipModel);
         }
         return;
     }
     for (int i = 0; i < 5; i++) {
-        player.newShips[i].setPosition({(INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) *
+        player.ships[i].shipModel.setPosition({(INITIAL_BOARD_OFFSET_X + static_cast<float>(player.ships[i].col) *
             CELL_LENGTH) - shipOffset,
             INITIAL_BOARD_OFFSET_Y + static_cast<float>(player.ships[i].row) * CELL_LENGTH});
-        window.draw(player.newShips[i]);
+        window.draw(player.ships[i].shipModel);
     }
 }
 
 void modifyShipColour(const sf::Vector2f &mousePosition, Player &player) {
     for (int i = 0; i < 5; i++) {
-        player.shipShapes[i].setFillColor(player.shipShapes[i].getGlobalBounds()
+        player.ships[i].shipModel.setColor(player.ships[i].shipModel.getGlobalBounds()
             .contains(mousePosition) ?
-            sf::Color(UI::Colors::shipRed) :
-            sf::Color(UI::Colors::shipGreen));
+            sf::Color(UI::Colors::shipGreen) :
+            sf::Color(sf::Color::White));
     }
 }
 
@@ -660,6 +676,9 @@ void buildGameplayUI(const Player& player, UI &ui) {
     window.draw(ui.attackFeedback);
     window.draw(ui.turnFeedback);
     window.draw(ui.shipSunk);
+    for (int i = 0; i < player.sunkShips.size(); i++) {
+        window.draw(player.sunkShips[i].shipModel);
+    }
     drawMarkers(player.trackingHitMarkLocations); drawMarkers(player.hitMarkLocations);
 }
 
@@ -751,7 +770,7 @@ void renderPlacingShipsScreen(Player &player, UI &ui, const GameState &state) {
     const auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
 
     buildShipPlacementUI(player, ui);
-    drawBoard(INITIAL_BOARD_OFFSET_X, player.board, 10, ui);
+    drawBoard(player, INITIAL_BOARD_OFFSET_X, player.board, 10, ui);
     modifyShipColour(mousePosition, player);
     drawShips(player, SHIP_OFFSET_NOT_AVAILABLE);
 
@@ -813,7 +832,7 @@ void renderGameOverScreen(Player &player, UI &ui, const GameState &s) {
 
     window.draw(ui.gameOverText); window.draw(ui.playAgainButton);
     window.draw(ui.rematchText); window.draw(ui.rematchAttemptText);
-    drawBoard(INITIAL_BOARD_OFFSET_X, player.board, 10, ui);
+    drawBoard(player, INITIAL_BOARD_OFFSET_X, player.board, 10, ui);
     drawShips(player, 0.f);
     drawMarkers(player.gameOverHitMarkLocations);
 }
@@ -935,8 +954,8 @@ void updateGameplayLoopScreen(Player &player, UI &ui, sf::TcpSocket &socket, Scr
                 sf::Packet sunkShipPacket;
                 ui.shipSunk.setString( player.opponentName + " sunk your \n ship!");
                 ui.shipSunk.setPosition({820.f, 250.f});
-                player.newShips[5-sunkShip->size()].setColor(UI::Colors::sunkShipColor);
-                sunkShipPacket << message << static_cast<int>(sunkShip->size());
+                player.ships[5-sunkShip->size()].shipModel.setColor(UI::Colors::sunkShipColor);
+                sunkShipPacket << message << static_cast<int>(sunkShip->size()) << player.ships[5-sunkShip->size()].isVertical;
                 revealSunkShip(socket, player, sunkShipPacket, sunkShip);
             }
         }
@@ -958,14 +977,40 @@ void updateGameplayLoopScreen(Player &player, UI &ui, sf::TcpSocket &socket, Scr
         else if (message == MessageType::SUNK_SHIP) {
             int count = DEFAULT_INT_DEFINITION,
             row = DEFAULT_INT_DEFINITION, col = DEFAULT_INT_DEFINITION;
+            bool isSunkShipVertical;
 
             // packet and bad data validation
-            if (!(incoming >> count))
+            if (!(incoming >> count >> isSunkShipVertical))
                 return;
 
             if (count <= 0 || count > 5)
                 return;
 
+            // select the correct model based on ship size
+            sf::Sprite targetSprite{UI::Assets::shipTexture1};
+            switch (count) {
+                case 1:
+                    targetSprite.setScale(SIZE1_SCALING_FACTOR);
+                    break;
+                case 2:
+                    targetSprite.setTexture(UI::Assets::shipTexture2, true);
+                    targetSprite.setScale(SIZE2_SCALING_FACTOR);
+                    break;
+                case 3:
+                    targetSprite.setTexture(UI::Assets::shipTexture3, true);
+                    targetSprite.setScale(SIZE3_SCALING_FACTOR);
+                    break;
+                case 4:
+                    targetSprite.setTexture(UI::Assets::shipTexture4, true);
+                    targetSprite.setScale(SIZE4_SCALING_FACTOR);
+                    break;
+                case 5:
+                    targetSprite.setTexture(UI::Assets::shipTexture5, true);
+                    targetSprite.setScale(SIZE5_SCALING_FACTOR);
+                    break;
+            }
+
+            Ship target{count, row, col, 5, true, targetSprite};
             ui.shipSunk.setString("Ship sunk!");
             ui.shipSunk.setPosition({880.f, 300.f});
 
@@ -973,13 +1018,25 @@ void updateGameplayLoopScreen(Player &player, UI &ui, sf::TcpSocket &socket, Scr
             for (int i = 0; i < count; i++) {
                 if (!(incoming >> row >> col))
                     return;
+
                 if (row >= DEFAULT_INT_DEFINITION || row < 0
                     || col >= DEFAULT_INT_DEFINITION || col < 0)
                     return;
 
-                player.trackingBoard[row][col].setFillColor(UI::Colors::sunkShipColor);
+                if (i == 0) {
+                    target.row = row;
+                    target.col = col;
+                    target.isVertical = isSunkShipVertical;
+                    target.shipModel.setPosition({BATTLESHIP_TRACKING_BOARD_OFFSET +
+                            static_cast<float>(col) * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y +
+                                static_cast<float>(row) * CELL_LENGTH});
+                    if (!target.isVertical)
+                        rotateShip(target);
+                }
                 player.cellState[row][col] = SUNK;
             }
+            target.shipModel.setColor(UI::Colors::sunkShipColor);
+            player.sunkShips.push_back(target);
             UI::Assets::attackHitSound.stop();
             UI::Assets::shipSunkSound.play();
         }
@@ -1024,8 +1081,8 @@ void updateGameplayLoopScreen(Player &player, UI &ui, sf::TcpSocket &socket, Scr
 }
 
 void renderGameplayLoopScreen(Player &player, UI &ui) {
-    drawBoard(BATTLESHIP_BOARD_OFFSET, player.board, 10, ui);
-    drawBoard(BATTLESHIP_TRACKING_BOARD_OFFSET, player.trackingBoard, 10, ui);
+    drawBoard(player, BATTLESHIP_BOARD_OFFSET, player.board, 10, ui);
+    drawBoard(player, BATTLESHIP_TRACKING_BOARD_OFFSET, player.trackingBoard, 10, ui);
     drawShips(player, 440.f);
     buildGameplayUI(player, ui);
 }
