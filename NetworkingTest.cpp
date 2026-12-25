@@ -48,7 +48,6 @@ public:
         static inline sf::Texture shipTexture4{"size4.png"};
         static inline sf::Texture shipTexture5{"size5.png"};
 
-        static inline sf::Sprite water{waterTexture};
         static inline sf::Sprite spriteSize1{shipTexture1};
         static inline sf::Sprite spriteSize2{shipTexture2};
         static inline sf::Sprite spriteSize3{shipTexture3};
@@ -207,7 +206,6 @@ public:
     std::vector<Ship> sunkShips;
     sf::RectangleShape board[10][10], trackingBoard[10][10];
     sf::RectangleShape waterBox{{BOARD_LENGTH, BOARD_LENGTH}};
-    std::vector<sf::Sprite> revealedShips;
     CellState cellState[10][10] = {EMPTY};
 
     std::vector<std::vector<std::pair<int, int>>> shipLocations;
@@ -228,15 +226,15 @@ public:
 std::vector<std::vector<std::pair<int, int>>> storeShipLocations(Ship ships[], const int size) {
     std::vector<std::vector<std::pair<int, int>>> shipLocations(size);
     for (int i = 0; i < size; i++) {
-        shipLocations[i].push_back({ships[i].row, ships[i].col});
+        shipLocations[i].emplace_back(ships[i].row, ships[i].col);
         }
     for (int i = 0; i < size; i++) {
         for (int j = 0; j < ships[i].length - 1; j++) {
             if (ships[i].isVertical) {
-                shipLocations[i].push_back({ships[i].row + (j+1), ships[i].col});
+                shipLocations[i].emplace_back(ships[i].row + (j+1), ships[i].col);
             }
             else if (!ships[i].isVertical) {
-                shipLocations[i].push_back({ships[i].row, ships[i].col + (j+1)});
+                shipLocations[i].emplace_back(ships[i].row, ships[i].col + (j+1));
             }
         }
     }
@@ -245,6 +243,7 @@ std::vector<std::vector<std::pair<int, int>>> storeShipLocations(Ship ships[], c
 void drawBoard(Player &player, float boardOffset, sf::RectangleShape board[][10], const int rows, UI &ui) {
     char coordinateRow = 'A', coordinateCol = '0';
     player.waterBox.setPosition({boardOffset, INITIAL_BOARD_OFFSET_Y});
+    window.draw(player.waterBox);
     for (int i = 0; i < rows; i++) {
         for (int j = 0; j < 10; j++) {
 
@@ -265,7 +264,6 @@ void drawBoard(Player &player, float boardOffset, sf::RectangleShape board[][10]
             window.draw(board[i][j]);
         }
     }
-    window.draw(player.waterBox);
     for (int i = 0; i <= 10; i++) {
         ui.verGridLine.setPosition({boardOffset + static_cast<float>(i) * CELL_LENGTH, INITIAL_BOARD_OFFSET_Y});
         ui.horGridLine.setPosition({boardOffset, INITIAL_BOARD_OFFSET_Y + static_cast<float>(i) * CELL_LENGTH});
@@ -315,16 +313,12 @@ void initializePlayerData(Player& player) {
             player.board[i][j].setSize({CELL_LENGTH, CELL_LENGTH});
             player.board[i][j].setPosition({INITIAL_BOARD_OFFSET_X + static_cast<float>(j) *
                 CELL_LENGTH, INITIAL_BOARD_OFFSET_Y + static_cast<float>(i) * CELL_LENGTH});
-            player.board[i][j].setFillColor(sf::Color::Blue);
-            player.board[i][j].setOutlineColor(sf::Color::Black);
-            player.board[i][j].setOutlineThickness(0.f);
+            player.board[i][j].setFillColor(sf::Color::Transparent);
 
             player.trackingBoard[i][j].setSize({CELL_LENGTH, CELL_LENGTH});
             player.trackingBoard[i][j].setPosition({1120.f + static_cast<float>(j) * CELL_LENGTH,
                 INITIAL_BOARD_OFFSET_Y + static_cast<float>(i) * CELL_LENGTH});
-            player.trackingBoard[i][j].setFillColor(sf::Color::Blue);
-            player.trackingBoard[i][j].setOutlineColor(sf::Color::Black);
-            player.trackingBoard[i][j].setOutlineThickness(0.f);
+            player.trackingBoard[i][j].setFillColor(sf::Color::Transparent);
         }
     }
 }
@@ -377,10 +371,10 @@ bool handleShipPlacement(Player& player) {
             const bool leftPressedNow = leftDown && !wasLeftDown, rightPressedNow = rightDown && !wasRightDown;
             const bool releasedNow = !leftDown && wasLeftDown;
             if (rightPressedNow) {
-                for (int i = 0; i < 5; i++) {
-                    if (player.ships[i].shipModel.getGlobalBounds().contains(mousePosition)) {
-                        player.ships[i].isVertical = !player.ships[i].isVertical;
-                        rotateShip(player.ships[i]);
+                for (auto & ship : player.ships) {
+                    if (ship.shipModel.getGlobalBounds().contains(mousePosition)) {
+                        ship.isVertical = !ship.isVertical;
+                        rotateShip(ship);
                         break;
                     }
                 }
@@ -395,9 +389,9 @@ bool handleShipPlacement(Player& player) {
                     }
                 }
             }
-            for (int i = 0; i < 5; i++) {
-                if (player.ships[i].isDragged)
-                    player.ships[i].shipModel.setPosition(mousePosition - player.ships[i].dragOffset);
+            for (Ship &s : player.ships) {
+                if (s.isDragged)
+                    s.shipModel.setPosition(mousePosition - s.dragOffset);
             }
             if (releasedNow) {
                 for (int i = 0; i < 5; i++) {
@@ -418,8 +412,8 @@ bool handleShipPlacement(Player& player) {
             }
     wasLeftDown = leftDown;
     wasRightDown = rightDown;
-            for (int i = 0; i < 5; i++) {
-                if (!player.ships[i].isPlaced) {
+            for (const auto &ship : player.ships) {
+                if (!ship.isPlaced) {
                     return false;
                 }
             }
@@ -451,14 +445,13 @@ std::pair<int, int> attack(Player& player) {
                                 && player.cellState[i][j] == EMPTY) {
                                 player.trackingBoard[i][j].setFillColor(sf::Color::Yellow);
                                 if(leftPressedNow) {
-                                    player.trackingBoard[i][j].setFillColor(sf::Color::Blue);
                                     rowHit = i;
                                     colHit = j;
                                 }
                             }
                             else if (!player.trackingBoard[i][j].getGlobalBounds().contains(mousePosition)
                                 && player.trackingBoard[i][j].getFillColor() == sf::Color::Yellow) {
-                                player.trackingBoard[i][j].setFillColor(sf::Color::Blue);
+                                player.trackingBoard[i][j].setFillColor(sf::Color::Transparent);
                                 }
                     }
                 }
@@ -539,6 +532,7 @@ void handleHitFeedback(Player& player, UI &ui, const bool hitFound,
         UI::Assets::shipSunkSound.stop();
         UI::Assets::attackHitSound.play();
         player.cellState[row][col] = HIT;
+        player.trackingBoard[row][col].setFillColor(sf::Color::Transparent);;
         attackCoordinate = std::string("Hit! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
         player.hitCount++;
@@ -596,20 +590,25 @@ void resetData(Player& player, UI &ui, GameState &s, const char connectionType) 
     s.showRematchButtonColour = false;
 
     // reset to zero colour modification
-    for (Ship &s : player.ships)
+    for (Ship &s : player.ships) {
         s.shipModel.setColor(sf::Color::White);
+        if (!s.isVertical) {
+            s.isVertical = true;
+            rotateShip(s);
+        }
+    }
 
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j<10; j++) {
-            player.board[i][j].setFillColor(sf::Color::Blue);
-            player.trackingBoard[i][j].setFillColor(sf::Color::Blue);
+            player.board[i][j].setFillColor(sf::Color::Transparent);
+            player.trackingBoard[i][j].setFillColor(sf::Color::Transparent);
             player.cellState[i][j] = {EMPTY};
         }
     }
     for (int i = 0; i < 5; i++) {
         player.ships[i].cellsHit = 0;
         player.ships[i].sunkReported = false; player.ships[i].isPlaced = false;
-        player.ships[i].isDragged = false; player.ships[i].isVertical = true;
+        player.ships[i].isDragged = false;
         player.ships[i].row = 0, player.ships[i].col = 0;
     }
     connectionType == 's'? player.myTurn = true: player.myTurn = false;
