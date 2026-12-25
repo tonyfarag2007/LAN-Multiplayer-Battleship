@@ -34,6 +34,18 @@ public:
         // game font
         static inline sf::Font font{"AsapSharp.ttf"};
 
+        static inline sf::Texture shipTexture1{"size1.png"};
+        static inline sf::Texture shipTexture2{"size2.png"};
+        static inline sf::Texture shipTexture3{"size3.png"};
+        static inline sf::Texture shipTexture4{"size4.png"};
+        static inline sf::Texture shipTexture5{"size5.png"};
+
+        static inline sf::Sprite shipSprite1{shipTexture1};
+        static inline sf::Sprite shipSprite2{shipTexture2};
+        static inline sf::Sprite shipSprite3{shipTexture3};
+        static inline sf::Sprite shipSprite4{shipTexture4};
+        static inline sf::Sprite shipSprite5{shipTexture5};
+
         // audio files
         static inline sf::SoundBuffer buttonClick{"button_click.ogg"};
         static inline sf::SoundBuffer attackMiss{"attack_miss.ogg"};
@@ -269,6 +281,35 @@ void initializePlayerData(Player& player) {
     player.shipShapes[2].setPosition({1720.f, 440.f}); player.shipShapes[3].setPosition({1620.f, 500.f});
     player.shipShapes[4].setPosition({1620.f, 640.f});
 
+    UI::Assets::shipSprite1.setPosition(player.shipShapes[4].getGlobalBounds().getCenter());
+    UI::Assets::shipSprite1.setOrigin(UI::Assets::shipSprite1.getLocalBounds().size / 2.f);
+    sf::Vector2f img1 = UI::Assets::shipSprite1.getLocalBounds().size;
+    float s1 = std::min(60.f / img1.x, 60.f / img1.y);
+    UI::Assets::shipSprite1.setScale({s1, s1});
+
+    UI::Assets::shipSprite2.setPosition(player.shipShapes[3].getGlobalBounds().getCenter());
+    UI::Assets::shipSprite2.setOrigin(UI::Assets::shipSprite2.getLocalBounds().size / 2.f);
+    sf::Vector2f img2 = UI::Assets::shipSprite2.getLocalBounds().size;
+    float s2 = std::min(60.f / img2.x, (60.f * player.ships[3].length) / img2.y);
+    UI::Assets::shipSprite2.setScale({s2, s2});
+
+    UI::Assets::shipSprite3.setPosition(player.shipShapes[2].getGlobalBounds().getCenter());
+    UI::Assets::shipSprite3.setOrigin(UI::Assets::shipSprite3.getLocalBounds().size / 2.f);
+    sf::Vector2f img3 = UI::Assets::shipSprite3.getLocalBounds().size;
+    float s3 = std::min(60.f / img3.x, (60.f * player.ships[2].length) / img3.y);
+    UI::Assets::shipSprite3.setScale({s3, s3});
+
+    UI::Assets::shipSprite4.setPosition(player.shipShapes[1].getGlobalBounds().getCenter());
+    UI::Assets::shipSprite4.setOrigin(UI::Assets::shipSprite4.getLocalBounds().size / 2.f);
+    sf::Vector2f img4 = UI::Assets::shipSprite4.getLocalBounds().size;
+    float s4 = std::min(60.f / img4.x, (60.f * player.ships[1].length) / img4.y);
+    UI::Assets::shipSprite4.setScale({s4, s4});
+
+    UI::Assets::shipSprite5.setPosition(player.shipShapes[0].getGlobalBounds().getCenter());
+    UI::Assets::shipSprite5.setOrigin(UI::Assets::shipSprite5.getLocalBounds().size / 2.f);
+    sf::Vector2f img5 = UI::Assets::shipSprite5.getLocalBounds().size;
+    UI::Assets::shipSprite5.setScale({60.f / img5.x, (60.f * player.ships[0].length) / img5.y});
+
     for (int i = 0; i < 10; i++) {
         for (int j = 0; j < 10; j++) {
             player.board[i][j].setSize({CELL_LENGTH, CELL_LENGTH});
@@ -392,11 +433,12 @@ bool playersReady(const Player& player) {
 }
 
 void handleDisconnection(const sf::Socket::Status status, Screen& screen) {
-        if (status == sf::Socket::Status::Disconnected)
+        if (status == sf::Socket::Status::Disconnected ||
+            status == sf::Socket::Status::Error)
             screen = Screen::DISCONNECTED;
 }
 std::pair<int, int> attack(Player& player) {
-    int rowHit = -1, colHit = -1;
+    int rowHit = DEFAULT_INT_DEFINITION, colHit = DEFAULT_INT_DEFINITION;
     const auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     static bool wasLeftDown = false;
     const bool leftDown = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
@@ -601,6 +643,12 @@ void buildShipPlacementUI(const Player& player, UI &ui) {
 }
 
 void drawShips(Player &player, const float shipOffset) {
+    window.draw(UI::Assets::shipSprite1);
+    window.draw(UI::Assets::shipSprite2);
+    window.draw(UI::Assets::shipSprite3);
+    window.draw(UI::Assets::shipSprite4);
+    window.draw(UI::Assets::shipSprite5);
+
     if (shipOffset == SHIP_OFFSET_NOT_AVAILABLE) {
         for (const sf::RectangleShape& s : player.shipShapes) {
             window.draw(s);
@@ -984,7 +1032,7 @@ void updateGameplayLoopScreen(Player &player, UI &ui, sf::TcpSocket &socket, Scr
         ui.turnFeedback.setString("Your turn");
         std::pair<int, int> hitPair = attack(player);
         if (!player.awaitingResult) {
-            if (hitPair.first != -1 && hitPair.second != -1) {
+            if (hitPair.first != DEFAULT_INT_DEFINITION && hitPair.second != DEFAULT_INT_DEFINITION) {
                 sf::Packet rowAndColHit;
                 rowAndColHit << MessageType::ATTACK << hitPair.first << hitPair.second;
                 if (socket.send(rowAndColHit) == sf::Socket::Status::Done)

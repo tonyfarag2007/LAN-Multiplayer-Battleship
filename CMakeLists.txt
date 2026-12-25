@@ -23,6 +23,31 @@ configure_file(
         COPYONLY
 )
 configure_file(
+        ${CMAKE_SOURCE_DIR}/size1.png
+        ${CMAKE_BINARY_DIR}/size1.png
+        COPYONLY
+)
+configure_file(
+        ${CMAKE_SOURCE_DIR}/size2.png
+        ${CMAKE_BINARY_DIR}/size2.png
+        COPYONLY
+)
+configure_file(
+        ${CMAKE_SOURCE_DIR}/size3.png
+        ${CMAKE_BINARY_DIR}/size3.png
+        COPYONLY
+)
+configure_file(
+        ${CMAKE_SOURCE_DIR}/size4.png
+        ${CMAKE_BINARY_DIR}/size4.png
+        COPYONLY
+)
+configure_file(
+        ${CMAKE_SOURCE_DIR}/size5.png
+        ${CMAKE_BINARY_DIR}/size5.png
+        COPYONLY
+)
+configure_file(
         ${CMAKE_SOURCE_DIR}/button_click.ogg
         ${CMAKE_BINARY_DIR}/button_click.ogg
         COPYONLY
