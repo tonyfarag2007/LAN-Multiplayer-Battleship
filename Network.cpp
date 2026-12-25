@@ -5,8 +5,7 @@ void startHosting(sf::TcpListener& listener) {
     listener.listen(53000);
     listener.setBlocking(false);
 
-    std::optional<sf::IpAddress> myIp = sf::IpAddress::getLocalAddress();
-    if (myIp.has_value()) {
+    if (const std::optional<sf::IpAddress> myIp = sf::IpAddress::getLocalAddress(); myIp.has_value()) {
         std::cout << "Hosting on: " << myIp->toString() << std::endl;
     }
 }

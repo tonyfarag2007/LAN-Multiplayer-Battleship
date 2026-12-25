@@ -22,6 +22,26 @@ configure_file(
         ${CMAKE_BINARY_DIR}/AsapSharp.ttf
         COPYONLY
 )
+configure_file(
+        ${CMAKE_SOURCE_DIR}/button_click.ogg
+        ${CMAKE_BINARY_DIR}/button_click.ogg
+        COPYONLY
+)
+configure_file(
+        ${CMAKE_SOURCE_DIR}/attack_miss.ogg
+        ${CMAKE_BINARY_DIR}/attack_miss.ogg
+        COPYONLY
+)
+configure_file(
+        ${CMAKE_SOURCE_DIR}/attack_hit.ogg
+        ${CMAKE_BINARY_DIR}/attack_hit.ogg
+        COPYONLY
+)
+configure_file(
+        ${CMAKE_SOURCE_DIR}/ship_sunk.ogg
+        ${CMAKE_BINARY_DIR}/ship_sunk.ogg
+        COPYONLY
+)
 
 target_link_libraries(Battleship_GUI SFML::Window SFML::Graphics SFML::Audio SFML::Network)
 target_link_libraries(NetworkingTest SFML::Window SFML::Graphics SFML::Audio SFML::Network)

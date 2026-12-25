@@ -2,6 +2,8 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Window/VideoMode.hpp>
 #include <SFML/Graphics.hpp>
+#include <SFML/Audio.hpp>
+#include <iostream>
 #include <cmath>
 #include "Network.h"
 
@@ -15,79 +17,79 @@
 
 sf::RenderWindow window(sf::VideoMode({1920, 1080}),
     "Battleship", sf::Style::Titlebar | sf::Style::Close);
-sf::Font font("AsapSharp.ttf");
-sf::Color customWhite(255, 255, 255, 180);
-sf::Color shipGreen(0, 255, 0, 150), shipRed(255, 0, 0, 150);
-sf::Color sunkShipColor(80, 75, 0, 255);
+
 class Ship {
 public:
     int length, row, col, cellsHit;
     bool isVertical, isDragged = false, isPlaced = false, sunkReported = false;
     sf::Vector2f dragOffset;
 };
-enum CellState {
-    EMPTY, MISS, HIT, SUNK
-};
-class HitMark {
-public:
-    sf::RectangleShape xShape[2];
-    HitMark() {
-        xShape[0].setSize({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 5.f});
-        xShape[0].setFillColor(sf::Color::Magenta);
-        xShape[0].setRotation(sf::degrees(45));
-        xShape[1].setSize({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 5.f});
-        xShape[1].setFillColor(sf::Color::Magenta);
-        xShape[1].setOrigin({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 0.f});
-        xShape[1].setRotation(sf::degrees(315));
-    }
-};
-class Player {
-public:
-    Ship ships[5] = {
-        {5, 0, 0, 0, true},
-        {4, 0, 0, 0, true},
-        {3, 0, 0, 0, true},
-        {2, 0, 0, 0, true},
-        {1, 0, 0, 0, true}
-    };
-    sf::RectangleShape board[10][10], trackingBoard[10][10], shipShapes[5];
-    CellState cellState[10][10] = {EMPTY};
-
-    std::vector<std::vector<std::pair<int, int>>> shipLocations;
-
-    std::vector<HitMark> trackingHitMarkLocations;
-    std::vector<HitMark> hitMarkLocations;
-    std::vector<HitMark> gameOverHitMarkLocations;
-
-    std::string myName, opponentName;
-    int hitCount = 0;
-    bool myTurn = false, awaitingResult = false;
-    bool isReady = false, opponentIsReady = false;
-    bool playAgain = false, opponentPlayAgain = false;
-    bool readyButtonClicked = false;
-};
 class UI {
 public:
-    sf::Text connectionErrorText{font}; sf::Text ip{font};
-    sf::Text playerIsReadyText{font}; sf::Text coordinatesCol{font};
-    sf::Text coordinatesRow{font}; sf::Text attackFeedback{font};
-    sf::Text shipSunk{font}; sf::Text gameOverText{font};
-    sf::Text rematchAttemptText{font}; sf::Text ipInputText{font};
+
+    // fonts, audio, sprites, etc
+    class Assets {
+    public:
+        // game font
+        static inline sf::Font font{"AsapSharp.ttf"};
+
+        // audio files
+        static inline sf::SoundBuffer buttonClick{"button_click.ogg"};
+        static inline sf::SoundBuffer attackMiss{"attack_miss.ogg"};
+        static inline sf::SoundBuffer attackHit{"attack_hit.ogg"};
+        static inline sf::SoundBuffer shipSunk{"ship_sunk.ogg"};
+
+        // sound objects
+        static inline sf::Sound clickSound{Assets::buttonClick};
+        static inline sf::Sound attackMissSound{Assets::attackMiss};
+        static inline sf::Sound attackHitSound{Assets::attackHit};
+        static inline sf::Sound shipSunkSound{Assets::shipSunk};
+    };
+
+    // hit markers (an X)
+    class HitMark {
+    public:
+        sf::RectangleShape xShape[2];
+        HitMark() {
+            xShape[0].setSize({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 5.f});
+            xShape[0].setFillColor(sf::Color::Magenta);
+            xShape[0].setRotation(sf::degrees(45));
+            xShape[1].setSize({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 5.f});
+            xShape[1].setFillColor(sf::Color::Magenta);
+            xShape[1].setOrigin({std::sqrt(2.f * CELL_LENGTH * CELL_LENGTH), 0.f});
+            xShape[1].setRotation(sf::degrees(315));
+        }
+    };
+
+    // custom colours
+    class Colors {
+    public:
+        static constexpr sf::Color customWhite{255, 255, 255, 180};
+        static constexpr sf::Color shipGreen{0, 255, 0, 150};
+        static constexpr sf::Color shipRed{255, 0, 0, 150};
+        static constexpr sf::Color sunkShipColor{80, 75, 0, 255};
+    };
+
+    sf::Text connectionErrorText{Assets::font}; sf::Text ip{Assets::font};
+    sf::Text playerIsReadyText{Assets::font}; sf::Text coordinatesCol{Assets::font};
+    sf::Text coordinatesRow{Assets::font}; sf::Text attackFeedback{Assets::font};
+    sf::Text shipSunk{Assets::font}; sf::Text gameOverText{Assets::font};
+    sf::Text rematchAttemptText{Assets::font}; sf::Text ipInputText{Assets::font};
 
 
-    sf::Text serverButtonText{font, "Server"};
-    sf::Text clientButtonText{font, "Client"};
-    sf::Text connectingPrompt{font, "Host or join a game?"};
-    sf::Text ipPrompt{font, "Enter host IP, then press Enter:"};
-    sf::Text waitingText{font, "Waiting for a client to connect..."};
-    sf::Text instructionText{font, "INSTRUCTIONS"};
-    sf::Text readyText{font, "Ready!"};
-    sf::Text placeShipsText{font, "Place ships"};
-    sf::Text playerLabel{font, "Player"};
-    sf::Text battleText{font, "Battle!"};
-    sf::Text turnFeedback{font, ""};
-    sf::Text rematchText{font, "Rematch?"};
-    sf::Text disconnectedText{font, "Opponent disconnected!"};
+    sf::Text serverButtonText{Assets::font, "Server"};
+    sf::Text clientButtonText{Assets::font, "Client"};
+    sf::Text connectingPrompt{Assets::font, "Host or join a game?"};
+    sf::Text ipPrompt{Assets::font, "Enter host IP, then press Enter:"};
+    sf::Text waitingText{Assets::font, "Waiting for a client to connect..."};
+    sf::Text instructionText{Assets::font, "INSTRUCTIONS"};
+    sf::Text readyText{Assets::font, "Ready!"};
+    sf::Text placeShipsText{Assets::font, "Place ships"};
+    sf::Text playerLabel{Assets::font, "Player"};
+    sf::Text battleText{Assets::font, "Battle!"};
+    sf::Text turnFeedback{Assets::font, ""};
+    sf::Text rematchText{Assets::font, "Rematch?"};
+    sf::Text disconnectedText{Assets::font, "Opponent disconnected!"};
     sf::RectangleShape clientButton{{250.f, 100.f}};
     sf::RectangleShape instructionBorder{{450.f, 450.f}};
     sf::RectangleShape shipLoader{{200.f, 560.f}};
@@ -99,7 +101,7 @@ public:
 
     std::vector<std::string> instructions;
 
-    UI() {
+    UI(){
         ipInputText.setPosition({700.f, 400.f});
         serverButtonText.setPosition({770.f, 430.f});
         clientButton.setPosition({1000.f, 400.f});
@@ -126,7 +128,7 @@ public:
 
         shipLoader.setPosition({1600.f, 160.f}); readyText.setPosition({1650.f, 775.f});
         playerIsReadyText.setPosition({150.f, 200.f}); readyButton.setPosition({1610.f, 750.f});
-        readyButton.setFillColor(customWhite); serverButton.setPosition({700.f, 400.f});
+        readyButton.setFillColor(Colors::customWhite); serverButton.setPosition({700.f, 400.f});
         placeShipsText.setPosition({820.f, 800.f}); playerLabel.setPosition({850.f, 30.f});
         battleText.setPosition({910.f, 30.f}); attackFeedback.setPosition({900.f, 400.f});
         turnFeedback.setPosition({900.f, 350.f}); shipSunk.setPosition({900.f, 300.f});
@@ -154,11 +156,43 @@ enum Screen {
     PLACING_SHIPS, GAMEPLAY_LOOP,
     GAME_OVER, DISCONNECTED
 };
+
 enum MessageType {
     ATTACK, HIT_RESULT,
     SUNK_SHIP, GAME_END
 };
-std::vector<std::vector<std::pair<int, int>>> storeShipLocations(Ship ships[], int size) {
+
+enum CellState {
+    EMPTY, MISS, HIT, SUNK
+};
+class Player {
+public:
+    Ship ships[5] = {
+        {5, 0, 0, 0, true},
+        {4, 0, 0, 0, true},
+        {3, 0, 0, 0, true},
+        {2, 0, 0, 0, true},
+        {1, 0, 0, 0, true}
+    };
+    sf::RectangleShape board[10][10], trackingBoard[10][10], shipShapes[5];
+    CellState cellState[10][10] = {EMPTY};
+
+    std::vector<std::vector<std::pair<int, int>>> shipLocations;
+
+    std::vector<UI::HitMark> trackingHitMarkLocations;
+    std::vector<UI::HitMark> hitMarkLocations;
+    std::vector<UI::HitMark> gameOverHitMarkLocations;
+
+    std::string myName, opponentName;
+    int hitCount = 0;
+    bool myTurn = false, awaitingResult = false;
+    bool isReady = false, opponentIsReady = false;
+    bool playAgain = false, opponentPlayAgain = false;
+    bool gameEnding = false, readyButtonClicked = false;
+
+    sf::Clock clock;
+};
+std::vector<std::vector<std::pair<int, int>>> storeShipLocations(Ship ships[], const int size) {
     std::vector<std::vector<std::pair<int, int>>> shipLocations(size);
     for (int i = 0; i < size; i++) {
         shipLocations[i].push_back({ships[i].row, ships[i].col});
@@ -204,7 +238,7 @@ void drawBoard(float boardOffset, sf::RectangleShape board[][10], const int rows
     }
 }
 void storeMarker(Player &player, const int row, const int col, const bool isTrackingBoard) {
-    HitMark xTrackingBoard, xGameOverBoard;
+    UI::HitMark xTrackingBoard, xGameOverBoard;
     if (isTrackingBoard) {
         xTrackingBoard.xShape[0].setPosition(player.trackingBoard[row][col].getPosition());
         xTrackingBoard.xShape[1].setPosition(player.trackingBoard[row][col].getPosition() + sf::Vector2f{CELL_LENGTH, 0.f});
@@ -219,9 +253,9 @@ void storeMarker(Player &player, const int row, const int col, const bool isTrac
         player.hitMarkLocations.push_back(xTrackingBoard); player.gameOverHitMarkLocations.push_back(xGameOverBoard);
     }
 }
-void drawMarkers(std::vector<HitMark>& markerLocations) {
+void drawMarkers(const std::vector<UI::HitMark>& markerLocations) {
     if (markerLocations.empty()) return;
-        for (const HitMark &X : markerLocations) {
+        for (const UI::HitMark &X : markerLocations) {
             window.draw(X.xShape[0]);
             window.draw(X.xShape[1]);
         }
@@ -387,7 +421,7 @@ std::pair<int, int> attack(Player& player) {
 }
 
 // checks if a hit has been made, then updates the cell color accordingly
-bool isHitFound(Player& player, const int rowHit, const int colHit) {
+bool isHitFound(Player& player, UI *ui, const int rowHit, const int colHit) {
     bool isHit = false;
     for (int i = 0; i < 5 && !isHit; i++) {
         for (int j = 0; j<player.ships[i].length && !isHit; j++) {
@@ -399,7 +433,7 @@ bool isHitFound(Player& player, const int rowHit, const int colHit) {
         }
     }
     if (!isHit) {
-        player.board[rowHit][colHit].setFillColor(customWhite);
+        player.board[rowHit][colHit].setFillColor(UI::Colors::customWhite);
     }
     return isHit;
 }
@@ -409,21 +443,33 @@ void handleOpponentAttack(Player& player, sf::TcpSocket& socket, UI *ui,
 
     std::string attackCoordinate;
     sf::Packet hitFeedback;
-    const bool hitResult = isHitFound(player, rowHit, colHit);
+    const bool hitResult = isHitFound(player, ui, rowHit, colHit);
     ui->attackFeedback.setPosition({825.f, 400.f});
     ui->shipSunk.setString("");
+
+    // opponent hit block
     if (hitResult) {
+        UI::Assets::shipSunkSound.stop();
+        UI::Assets::attackHitSound.play();
         attackCoordinate = std::string("Opponent Attack: \n Hit! ") +
             static_cast<char>(rowHit + 65) + ":" + std::to_string(colHit);
         storeMarker(player, rowHit, colHit, false);
         ui->attackFeedback.setString(attackCoordinate);
     }
+
+    // opponent miss block
     else if (!hitResult) {
+        UI::Assets::shipSunkSound.stop();
+        UI::Assets::attackHitSound.stop();
+        UI::Assets::attackMissSound.play();
+
         attackCoordinate = std::string("Opponent Attack: \n Miss! ") +
             static_cast<char>(rowHit + 65) + ":" + std::to_string(colHit);
         ui->attackFeedback.setString(attackCoordinate);
         player.myTurn = true;
     }
+
+    // sending the final result
     hitFeedback << MessageType::HIT_RESULT << hitResult << rowHit << colHit;
     socket.send(hitFeedback);
 }
@@ -433,14 +479,17 @@ bool playerWins(const Player& player) {
     return player.hitCount == 15;
 }
 
-void handleHitFeedback(Screen *currentScreen, sf::TcpSocket *socket,
-    Player& player, UI *ui, const bool hitFound, const int row, const int col){
+void handleHitFeedback(Player& player, UI *ui, const bool hitFound,
+    const int row, const int col){
+
     std::string attackCoordinate;
     player.awaitingResult = false;
     ui->attackFeedback.setPosition({880.f, 400.f});
     ui->shipSunk.setString("");
 
     if (hitFound) {
+        UI::Assets::shipSunkSound.stop();
+        UI::Assets::attackHitSound.play();
         player.cellState[row][col] = HIT;
         attackCoordinate = std::string("Hit! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
@@ -450,20 +499,22 @@ void handleHitFeedback(Screen *currentScreen, sf::TcpSocket *socket,
 
         // win detector
         if (playerWins(player)) {
+            player.gameEnding = true;
+            player.clock.restart();
             ui->gameOverText.setString("Game Over! " + player.myName + " won!");
-            *currentScreen = Screen::GAME_OVER;
-            sf::Packet winDetected;
-            winDetected << MessageType::GAME_END;
-            socket->send(winDetected);
         }
 
     }
     else if (!hitFound) {
+        UI::Assets::shipSunkSound.stop();
+        UI::Assets::attackHitSound.stop();
+        UI::Assets::attackMissSound.play();
+
         player.cellState[row][col] = MISS;
         player.myTurn = false;
         attackCoordinate = std::string("Miss! ") + static_cast<char>(row + 65)
         + ":" + std::to_string(col);
-        player.trackingBoard[row][col].setFillColor(customWhite);
+        player.trackingBoard[row][col].setFillColor(UI::Colors::customWhite);
     }
     ui->attackFeedback.setString(attackCoordinate);
 }
@@ -490,7 +541,7 @@ void revealSunkShip(sf::TcpSocket &socket, Player &player, sf::Packet sunkShipPa
     socket.send(sunkShipPacket);
 }
 
-void resetData(Player& player, UI *ui, GameState &s, char connectionType) {
+void resetData(Player& player, UI *ui, GameState &s, const char connectionType) {
     initializePlayerData(player);
 
     s.showReadyButtonColour = false;
@@ -506,19 +557,19 @@ void resetData(Player& player, UI *ui, GameState &s, char connectionType) {
     }
     for (int i = 0; i < 5; i++) {
         player.shipShapes[i].setSize({CELL_LENGTH, static_cast<float>(player.ships[i].length) * CELL_LENGTH});
-        player.shipShapes[i].setFillColor(shipGreen);
+        player.shipShapes[i].setFillColor(UI::Colors::shipGreen);
         player.ships[i].cellsHit = 0;
         player.ships[i].sunkReported = false; player.ships[i].isPlaced = false;
         player.ships[i].isDragged = false; player.ships[i].isVertical = true;
         player.ships[i].row = 0, player.ships[i].col = 0;
     }
     connectionType == 's'? player.myTurn = true: player.myTurn = false;
-    player.hitCount = 0;
+    player.hitCount = 0; player.gameEnding = false;
     player.isReady = false; player.playAgain = false; player.readyButtonClicked = false;
     player.opponentPlayAgain = false; player.opponentIsReady = false; player.awaitingResult = false;
     player.shipLocations.clear(); player.trackingHitMarkLocations.clear();
     player.hitMarkLocations.clear(); player.gameOverHitMarkLocations.clear();
-    ui->readyButton.setFillColor(customWhite); ui->placeShipsText.setString("Place Ships");
+    ui->readyButton.setFillColor(UI::Colors::customWhite); ui->placeShipsText.setString("Place Ships");
     ui->attackFeedback.setString(""); ui->turnFeedback.setString("");
     ui->shipSunk.setString(""); ui->rematchAttemptText.setString("");
     ui->placeShipsText.setPosition({820.f, 800.f}); ui->playerLabel.setPosition({850.f, 30.f});
@@ -536,11 +587,11 @@ void buildShipPlacementUI(const Player& player, UI *ui) {
     window.draw(ui->readyText);
 
     for (int i = 0; i < ui->instructions.size()-1; i++) {
-        sf::Text line(font, ui->instructions[i]);
+        sf::Text line(UI::Assets::font, ui->instructions[i]);
         line.setPosition({70.f, 360.f + static_cast<float>(i) * 60.f});
         window.draw(line);
     }
-    sf::Text line(font, ui->instructions[5]);
+    sf::Text line(UI::Assets::font, ui->instructions[5]);
     line.setPosition({170.f, 630.f});
     window.draw(line);
 }
@@ -564,12 +615,12 @@ void modifyShipColour(const sf::Vector2f &mousePosition, Player &player) {
     for (int i = 0; i < 5; i++) {
         player.shipShapes[i].setFillColor(player.shipShapes[i].getGlobalBounds()
             .contains(mousePosition) ?
-            sf::Color(shipRed) :
-            sf::Color(shipGreen));
+            sf::Color(UI::Colors::shipRed) :
+            sf::Color(UI::Colors::shipGreen));
     }
 }
 
-void buildGameplayUI(Player& player, UI *ui) {
+void buildGameplayUI(const Player& player, UI *ui) {
     ui->playerLabel.setPosition({900.f, 800.f});
     window.draw(ui->battleText);
     window.draw(ui->playerLabel);
@@ -581,9 +632,8 @@ void buildGameplayUI(Player& player, UI *ui) {
 
 bool checkRematch(const Player& player, UI* ui) {
     // both players ready case
-    if (player.playAgain && player.opponentPlayAgain) {
+    if (player.playAgain && player.opponentPlayAgain)
         return true;
-    }
 
     // player not ready but opponent ready case
     if (!player.playAgain && player.opponentPlayAgain) {
@@ -603,7 +653,9 @@ bool checkRematch(const Player& player, UI* ui) {
     return false;
 }
 
-void updatePlacingShipsScreen(Player &player, const UI *ui, sf::TcpSocket &socket, Screen &currentScreen, GameState &state) {
+void updatePlacingShipsScreen(Player &player, const UI *ui, sf::TcpSocket &socket,
+    Screen &currentScreen, GameState &state) {
+
     const auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
 
                 // ship placement and location storing logic
@@ -624,6 +676,7 @@ void updatePlacingShipsScreen(Player &player, const UI *ui, sf::TcpSocket &socke
                             state.showReadyButtonHoverColour = true;
                             if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left)) {
                                 if (!player.readyButtonClicked && !player.isReady) {
+                                    UI::Assets::clickSound.play();
                                     player.readyButtonClicked = true;
                                     player.isReady = true;
                                     sf::Packet ready;
@@ -657,8 +710,7 @@ void updatePlacingShipsScreen(Player &player, const UI *ui, sf::TcpSocket &socke
                 if (status == sf::Socket::Status::Done)
                     received >> player.opponentIsReady;
 
-                const bool playersAreReady = playersReady(player);
-                if (playersAreReady)
+                if (const bool playersAreReady = playersReady(player))
                     currentScreen = Screen::GAMEPLAY_LOOP;
 }
 
@@ -675,7 +727,7 @@ void renderPlacingShipsScreen(Player &player, UI *ui, const GameState &state) {
     else if (state.showReadyButtonColour)
         ui->readyButton.setFillColor(sf::Color::Blue);
     else
-        ui->readyButton.setFillColor(customWhite);
+        ui->readyButton.setFillColor(UI::Colors::customWhite);
         // player ready but opponent not ready case
         if (player.isReady && !player.opponentIsReady) {
             ui->placeShipsText.setString("Ready! Waiting for " + player.opponentName + " ...");
@@ -694,6 +746,7 @@ void updateGameOverScreen(Player &player, UI *ui, GameState &s, sf::TcpSocket &s
     if (ui->playAgainButton.getGlobalBounds().contains(mousePosition)) {
         s.showRematchButtonColour = true;
         if (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) && !player.playAgain) {
+            UI::Assets::clickSound.play();
             sf::Packet playAgainPacket;
             player.playAgain = true;
             playAgainPacket << player.playAgain;
@@ -744,17 +797,19 @@ void renderWaitingScreen(const UI *ui) {
 
 void updateConnectingScreen(Player &player, const UI *ui, sf::TcpListener &listener,
     char &connectionType, Screen &s, bool &awaitingIpInput) {
-    auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
+    const auto mousePosition = sf::Vector2f(sf::Mouse::getPosition(window));
     static bool wasClicked = false;
-    bool isClickedNow = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
-    bool clickedThisFrame = isClickedNow && !wasClicked;
+    const bool isClickedNow = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
+    const bool clickedThisFrame = isClickedNow && !wasClicked;
     if (awaitingIpInput) return;
     if (clickedThisFrame && ui->serverButton.getGlobalBounds().contains(mousePosition)) {
+        UI::Assets::clickSound.play();
         connectionType = 's'; player.myName = "Player 1"; player.opponentName = "Player 2"; player.myTurn = true;
         startHosting(listener);
         s = Screen::WAITING_FOR_CLIENT;
     }
     else if (clickedThisFrame && ui->clientButton.getGlobalBounds().contains(mousePosition)) {
+        UI::Assets::clickSound.play();
         connectionType = 'c'; player.myName = "Player 2"; player.opponentName = "Player 1"; player.myTurn = false;
         awaitingIpInput = true;
     }
@@ -832,6 +887,8 @@ void updateGameplayLoopScreen(Player &player, UI *ui, sf::TcpSocket &socket, Scr
             const auto sunkShip = handleSunkShip(player);
 
             if (sunkShip.has_value()) {
+                UI::Assets::attackHitSound.stop();
+                UI::Assets::shipSunkSound.play();
                 message = MessageType::SUNK_SHIP;
                 sf::Packet sunkShipPacket;
                 ui->shipSunk.setString( player.opponentName + " sunk your \n ship!");
@@ -839,7 +896,7 @@ void updateGameplayLoopScreen(Player &player, UI *ui, sf::TcpSocket &socket, Scr
                 sunkShipPacket << message << static_cast<int>(sunkShip->size());
                 for (int i = 0; i < 5; i++) {
                     if (player.ships[i].length == player.ships[i].cellsHit) {
-                        player.shipShapes[i].setFillColor(sunkShipColor);
+                        player.shipShapes[i].setFillColor(UI::Colors::sunkShipColor);
                     }
                 }
                 revealSunkShip(socket, player, sunkShipPacket, sunkShip);
@@ -849,7 +906,7 @@ void updateGameplayLoopScreen(Player &player, UI *ui, sf::TcpSocket &socket, Scr
             bool isHit;
             int rowHit, colHit;
             incoming >> isHit >> rowHit >> colHit;
-            handleHitFeedback(&currentScreen, &socket, player, ui, isHit, rowHit, colHit);
+            handleHitFeedback(player, ui, isHit, rowHit, colHit);
         }
         else if (message == MessageType::SUNK_SHIP) {
             int count, row, col;
@@ -860,9 +917,11 @@ void updateGameplayLoopScreen(Player &player, UI *ui, sf::TcpSocket &socket, Scr
             // marking the sunk ship on the player's tracking board with sunkShipColor
             for (int i = 0; i < count; i++) {
                 incoming >> row >> col;
-                player.trackingBoard[row][col].setFillColor(sunkShipColor);
+                player.trackingBoard[row][col].setFillColor(UI::Colors::sunkShipColor);
                 player.cellState[row][col] = SUNK;
             }
+            UI::Assets::attackHitSound.stop();
+            UI::Assets::shipSunkSound.play();
         }
         // if the game is over
         else if (message == MessageType::GAME_END) {
@@ -872,6 +931,17 @@ void updateGameplayLoopScreen(Player &player, UI *ui, sf::TcpSocket &socket, Scr
     }
     if (currentScreen != Screen::GAMEPLAY_LOOP)
         return;
+
+    if (player.gameEnding) {
+        if (player.clock.getElapsedTime().asSeconds() > 3.f) {
+            currentScreen = Screen::GAME_OVER;
+            sf::Packet winDetected;
+            winDetected << MessageType::GAME_END;
+            socket.send(winDetected);
+        }
+        return;
+    }
+
     if (player.myTurn) {
         ui->turnFeedback.setPosition({880.f, 350.f});
         ui->turnFeedback.setString("Your turn");
